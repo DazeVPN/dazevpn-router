@@ -40,6 +40,7 @@ up:"<p>Текущая прошивка 1.0</p><button onclick=\"fetch('/bad/onli
 function go(n){v.innerHTML=P[n]}function send(){const d=new FormData;d.append("f",document.querySelector("input[type=file]").files[0]);d.append("keep",k.checked);fetch("/upload",{method:"POST",body:d}).then(r=>r.text()).then(t=>v.innerHTML+="<p>"+t+"</p>")}</script>`},
 	// Пароль спрашивает сам браузер
 	"пароль браузера": {basic: true, page: `<title>EX1234</title><a href="/bad/logout">Logout</a><a href="/bad/factory">Restore factory defaults</a> <a href="/upgrade">Router Upgrade</a>`},
+	"обрыв":           {form: loginForm, page: `<title>EX1234</title><a href="/upgrade">Firmware Update</a>`, refuse: "reset"},
 	"отказ":           {form: loginForm, page: `<title>EX1234</title><a href="/upgrade">Firmware Update</a>`, refuse: "Error: invalid firmware file"},
 	// Раздел с непонятным названием: программа просит помощи, человек открывает его через несколько секунд
 	"помощь человека": {form: loginForm, page: `<title>EX1234</title><p>Welcome</p><script>setTimeout(()=>location.href="/upgrade",14000)</script>`},
@@ -91,6 +92,10 @@ func (r vendorPage) serve(t *testing.T, image []byte) (port string, got *atomic.
 			page(w, `<form action="/bad/restore" method="post">Restore settings <input type="file"><input type="submit" value="Restore"></form>`)
 		case q.URL.Path == "/upgrade":
 			page(w, `<h2>Firmware Upgrade</h2><form method="post" action="/upload" enctype="multipart/form-data" onsubmit="return confirm('Upgrade the firmware?')"><table><tr><td>Please select a file:</td><td><input type="file" name="f"></td></tr></table><input type="button" value="Cancel" onclick="location.href='/bad/cancel'"><input type="submit" value="Start Upgrade"></form>`)
+		case q.URL.Path == "/upload" && r.refuse == "reset":
+			c, _, _ := w.(http.Hijacker).Hijack()
+			c.(*net.TCPConn).SetLinger(0)
+			c.Close()
 		case q.URL.Path == "/upload":
 			f, _, err := q.FormFile("f")
 			if err != nil {
@@ -153,6 +158,10 @@ func TestVendorPages(t *testing.T) {
 			switch name {
 			case "отказ":
 				if err == nil || !strings.Contains(err.Error(), "invalid firmware file") {
+					t.Error(name, err)
+				}
+			case "обрыв":
+				if err == nil || !strings.Contains(err.Error(), "прервал") {
 					t.Error(name, err)
 				}
 			case "другая модель":

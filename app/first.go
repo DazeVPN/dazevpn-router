@@ -222,8 +222,8 @@ func modelSeen(name, text string) bool {
 	return numbers > 0 || words && len(name) > 5 // в названии нет номера: должны встретиться все слова
 }
 
-// basic: роутер спрашивает пароль средствами браузера, а не своей страницей
-func (f *first) start() string {
+// start открывает роутер. Часть роутеров спрашивает пароль средствами браузера, а не своей страницей
+func (f *first) start(b *Browser) error {
 	u := url.URL{Scheme: "http", Host: f.host, Path: "/"}
 	if f.port != "" {
 		u.Host += ":" + f.port
@@ -232,10 +232,14 @@ func (f *first) start() string {
 	if res, err := c.Get(u.String()); err == nil {
 		res.Body.Close()
 		if res.StatusCode == 401 && res.Header.Get("WWW-Authenticate") != "" && f.password != "" {
-			u.User = url.UserPassword(f.login(), f.password)
+			if strings.HasPrefix(strings.ToLower(res.Header.Get("WWW-Authenticate")), "basic") {
+				b.signIn(u.String(), f.login(), f.password)
+			} else {
+				u.User = url.UserPassword(f.login(), f.password)
+			}
 		}
 	}
-	return u.String()
+	return b.open(u.String())
 }
 
 func (f *first) login() string {
@@ -275,7 +279,7 @@ func (f *first) overWeb(path string) error {
 	}
 	defer b.Close()
 	b.auto(true)
-	if err = b.open(f.start()); err != nil {
+	if err = f.start(b); err != nil {
 		return manualErr("Веб-интерфейс роутера не открывается. Ничего не изменено. Проверьте адрес и подключение к роутеру")
 	}
 	fmt.Fprintln(f.log, "Открыт веб-интерфейс роутера")
@@ -400,7 +404,7 @@ func newRefusal(before, now string) string {
 
 func (f *first) upload(b *Browser, before scanned) error {
 	sent, silent, refused, since := false, 0, "", time.Now()
-	told, agreed := false, 0 // страница может смениться, поэтому счёт подтверждений ведём здесь
+	broken, told, agreed := 0, false, 0 // страница может смениться, поэтому счёт подтверждений ведём здесь
 	for start := time.Now(); time.Since(start) < 10*time.Minute; time.Sleep(time.Second) {
 		if !sent {
 			if t := b.do("send", nil); t != "" {
@@ -439,6 +443,11 @@ func (f *first) upload(b *Browser, before scanned) error {
 		}
 		var s scanned
 		if b.page("scan", nil, &s) == nil && silent == 0 {
+			if broken++; !strings.HasPrefix(s.URL, "chrome-error:") {
+				broken = 0
+			} else if broken > 15 {
+				return manualErr("Роутер прервал передачу файла. Подождите 5 минут, не отключая питание. Если открывается прежний веб-интерфейс, прошивка не записана: повторите установку или загрузите скачанный файл вручную")
+			}
 			now := newRefusal(before.Text, s.Text+"\n"+strings.Join(b.asked(), "\n"))
 			if now == "" || now != refused {
 				refused, since = now, time.Now()

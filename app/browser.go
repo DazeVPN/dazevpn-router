@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
@@ -27,6 +28,7 @@ type Browser struct {
 	session  string
 	accept   bool     // подтверждать системные вопросы страницы. Когда работает человек, отвечает он сам
 	dialogs  []string // что спрашивала страница
+	basic    string   // пароль для роутеров, которые спрашивают его средствами браузера. Уходит только на адрес роутера
 	gone     chan struct{}
 }
 
@@ -131,7 +133,10 @@ func (b *Browser) read() {
 			ID        int
 			Method    string
 			SessionID string
-			Params    struct{ Message, Type string }
+			Params    struct {
+				Message, RequestID string
+				Request            struct{ Headers map[string]string }
+			}
 			answer
 		}
 		if websocket.JSON.Receive(b.ws, &m) != nil {
@@ -145,6 +150,15 @@ func (b *Browser) read() {
 			if accept {
 				b.send("Page.handleJavaScriptDialog", map[string]any{"accept": true}, m.SessionID, nil)
 			}
+		}
+		if m.Method == "Fetch.requestPaused" {
+			headers := []map[string]string{{"name": "Authorization", "value": b.basic}}
+			for k, v := range m.Params.Request.Headers {
+				if !strings.EqualFold(k, "Authorization") {
+					headers = append(headers, map[string]string{"name": k, "value": v})
+				}
+			}
+			b.send("Fetch.continueRequest", map[string]any{"requestId": m.Params.RequestID, "headers": headers}, m.SessionID, nil)
 		}
 		if m.ID > 0 {
 			b.mu.Lock()
@@ -199,7 +213,7 @@ func (b *Browser) call(method string, params any, session string, out any) error
 // attach следит за последней открытой вкладкой: часть роутеров открывает разделы в новом окне
 func (b *Browser) attach() error {
 	var t struct {
-		TargetInfos []struct{ TargetID, Type, URL string }
+		TargetInfos []struct{ TargetID, Type, URL, OpenerID string }
 	}
 	if err := b.call("Target.getTargets", nil, "", &t); err != nil {
 		return err
@@ -210,6 +224,9 @@ func (b *Browser) attach() error {
 			continue
 		}
 		if b.sessions[x.TargetID] == "" {
+			if len(b.sessions) > 0 && b.sessions[x.OpenerID] == "" {
+				continue // служебная вкладка браузера, роутер её не открывал
+			}
 			var s struct{ SessionID string }
 			if b.call("Target.attachToTarget", map[string]any{"targetId": x.TargetID, "flatten": true}, "", &s) != nil {
 				continue
@@ -229,6 +246,12 @@ func (b *Browser) attach() error {
 	}
 	b.session = found
 	return nil
+}
+
+// signIn добавляет пароль ко всем запросам на адрес роутера сразу: иначе роутер обрывает передачу файла, пока браузер ждёт вопроса о пароле
+func (b *Browser) signIn(origin, user, password string) error {
+	b.basic = "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
+	return b.call("Fetch.enable", map[string]any{"patterns": []map[string]string{{"urlPattern": origin + "*"}}}, b.session, nil)
 }
 
 func (b *Browser) open(url string) error {
@@ -290,6 +313,9 @@ func (b *Browser) auto(on bool) {
 	b.mu.Lock()
 	b.accept = on
 	b.mu.Unlock()
+	if !on && b.basic != "" { // человек входит сам, прежний пароль не подставляем
+		b.call("Fetch.disable", nil, b.session, nil)
+	}
 }
 
 func (b *Browser) asked() []string {
