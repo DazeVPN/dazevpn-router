@@ -23,15 +23,16 @@ import (
 var assets embed.FS
 
 type App struct {
-	mu   sync.Mutex
-	busy bool
-	log  bytes.Buffer
-	err  string
-	help string // чем продолжить после ошибки, см. helpOf
-	done bool
-	dir  string
-	key  string
-	host string
+	mu            sync.Mutex
+	busy          bool
+	log           bytes.Buffer
+	err           string
+	help          string // чем продолжить после ошибки, см. helpOf
+	done          bool
+	dir           string
+	key           string
+	host          string
+	stop, writing bool // остановка первой установки: доступна, пока не началась запись
 }
 
 type lockedLog struct{ a *App }
@@ -59,7 +60,7 @@ func (a *App) job(f func(io.Writer) error) error {
 	if a.busy {
 		return errors.New("Дождитесь завершения текущей операции")
 	}
-	a.busy, a.done, a.err, a.help = true, false, "", ""
+	a.busy, a.done, a.err, a.help, a.stop, a.writing = true, false, "", "", false, false
 	a.log.Reset()
 	go func() {
 		err := safely(func() error { return f(lockedLog{a}) })
@@ -76,7 +77,8 @@ func (a *App) job(f func(io.Writer) error) error {
 type Request struct {
 	Host, Password, Link, Name string
 	ID, Target, Query, Kind    string
-	Agree                      bool
+	User, Way                  string
+	Agree, Sure                bool
 	Home                       Home
 }
 
@@ -106,7 +108,7 @@ func saveManual(dirs ...string) (string, error) {
 
 func (a *App) handle(action string, q Request) (any, error) {
 	q.Host = cleanHost(q.Host)
-	needAgree := map[string]bool{"install": true, "firmware-write": true, "upgrade": true}
+	needAgree := map[string]bool{"install": true, "firmware-write": true, "upgrade": true, "first": true}
 	if (needAgree[action] || action == "command" && q.Name == "remove") && !q.Agree {
 		return nil, errors.New("Требуется согласие на выполнение операции")
 	}
@@ -135,16 +137,29 @@ func (a *App) handle(action string, q Request) (any, error) {
 		type row struct {
 			Device
 			Fit
-			Page  string `json:"page"`
-			Files string `json:"files"`
+			Page  string   `json:"page"`
+			Files string   `json:"files"`
+			Ways  []string `json:"ways"`
 		}
 		rows := []row{}
 		for _, d := range found {
-			rows = append(rows, row{d, fits(d.ID), devicePage(d), allFiles(ver, d)})
+			rows = append(rows, row{d, fits(d.ID), devicePage(d), allFiles(ver, d), ways(d.ID)})
 		}
 		return map[string]any{"version": ver, "devices": rows}, nil
 	case "fetch":
 		return nil, a.job(func(log io.Writer) error { return fetchImage(q.ID, q.Target, q.Kind, downloads(), a.dir, log) })
+	case "first":
+		return nil, a.job(func(log io.Writer) error {
+			return (&first{a: a, host: q.Host, password: q.Password, user: strings.TrimSpace(q.User), id: q.ID, target: q.Target, name: q.Name, way: q.Way, sure: q.Sure, log: log}).run()
+		})
+	case "stop":
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.writing {
+			return nil, errors.New("Запись уже началась, остановка недоступна. Не отключайте питание роутера")
+		}
+		a.stop = true
+		return nil, nil
 	case "upgrade":
 		return nil, a.with(q, func(r *Router, log io.Writer) error { return r.upgrade(a.dir, log) })
 	case "install":
@@ -193,7 +208,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	if req.URL.Path == "/api/progress" {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		reply(map[string]any{"busy": a.busy, "done": a.done, "error": a.err, "help": a.help, "log": a.log.String()})
+		reply(map[string]any{"busy": a.busy, "done": a.done, "error": a.err, "help": a.help, "log": a.log.String(), "writing": a.writing})
 		return
 	}
 	var q Request

@@ -20,6 +20,9 @@ func (e manualErr) Error() string { return string(e) }
 
 func helpOf(err error) string {
 	var m manualErr
+	if err == error(sureErr) {
+		return "sure"
+	}
 	if errors.As(err, &m) {
 		return "model"
 	}

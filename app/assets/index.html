@@ -39,7 +39,7 @@ section{scroll-margin-top:84px}#howto{margin-top:16px}</style></head><body>
 <h1>Установка на роутер</h1><p>Введённые пароли используются только для подключения к роутеру и не передаются на серверы DazeVPN</p>
 
 <section id="s-before"><h2>Подготовка</h2>
-<div class="warn"><b>Во время установки подключение к интернету может прерываться</b><br>Если на роутере нет OpenWrt, программа подберёт файл прошивки, первая установка выполняется в веб-интерфейсе роутера</div>
+<div class="warn"><b>Во время установки подключение к интернету может прерываться</b><br>Если на роутере нет OpenWrt, программа установит её сама, когда модель это допускает. Для остальных моделей подберёт файл и покажет порядок установки</div>
 <ol style="margin-top:16px"><li><b>Подготовьте резервное подключение</b><br>Проверьте работу мобильного интернета на телефоне</li>
 <li><b>Подключите компьютер к порту LAN роутера</b><br>После установки OpenWrt сеть Wi-Fi по умолчанию отключена</li>
 <li><b>Подготовьте данные для подключения к провайдеру</b><br>Логин и пароль указаны в договоре или в настройках роутера</li>
@@ -68,6 +68,15 @@ section{scroll-margin-top:84px}#howto{margin-top:16px}</style></head><body>
 <ol style="margin-top:16px"><li><b>Ознакомьтесь со страницей модели</b><br>На ней описаны установка OpenWrt и восстановление заводской прошивки</li>
 <li><b>Загрузите файл в веб-интерфейсе роутера</b><br>Откройте раздел обновления прошивки и выберите скачанный файл. Если файл отклонён, не используйте другие файлы: порядок установки приведён на странице модели</li>
 <li><b>Дождитесь перезагрузки роутера</b><br>Нажмите кнопку сразу после начала записи. Запись занимает до 5 минут. Программа определит новый адрес роутера и перейдёт к установке DazeVPN<br><button data-wait>Ожидать подключения</button></li></ol></div></section>
+
+<section id="s-auto" hidden><h2>Автоматическая установка OpenWrt</h2>
+<p><b id="auto-name"></b></p><p id="auto-text"></p>
+<div id="auto-login"><label>Пароль роутера<input id="auto-password" type="password" autocomplete="off"></label>
+<p style="margin-top:8px">Пароль для входа в веб-интерфейс роутера</p>
+<label>Логин, если роутер его запрашивает<input id="auto-user" autocomplete="off" placeholder="admin"></label></div>
+<div class="warn" style="margin-top:16px">Замена прошивки может привести к неисправности роутера и прекращению гарантии производителя. Подключите компьютер к порту LAN и не отключайте питание во время записи</div>
+<label class="agree"><input type="checkbox" id="agree-auto"><span>Подтверждаю запись OpenWrt. Модель и ревизия совпадают с наклейкой роутера. Настройки заводской прошивки будут удалены</span></label>
+<button class="main" id="auto-start">Установить</button><span id="auto-other"></span></section>
 
 <section id="s-upgrade" hidden><h2>Версия OpenWrt</h2>
 <p id="upgrade-text"></p>
@@ -104,7 +113,7 @@ section{scroll-margin-top:84px}#howto{margin-top:16px}</style></head><body>
 <li><b>Перезагрузите роутер</b><br>Если запись прошивки завершена, отключите питание роутера на 10 секунд, включите его и подождите 3 минуты</li>
 <li><b>Откройте инструкцию</b><br>Приведены действия при отсутствии интернета, утере пароля и ошибке загрузки роутера<br><button id="lost-manual">Открыть инструкцию</button><button data-wait>Повторить поиск</button></li></ol></section>
 
-<section id="s-log" hidden><h2>Ход выполнения</h2><pre id="log"></pre><p id="result" role="status" style="margin:12px 0 0"></p><button id="stop" hidden>Остановить ожидание</button></section>
+<section id="s-log" hidden><h2>Ход выполнения</h2><pre id="log"></pre><p id="result" role="status" style="margin:12px 0 0"></p><button id="stop" hidden>Остановить</button></section>
 
 <section id="s-help" hidden><h2>Дальнейшие действия</h2><p id="help-text"></p>
 <button class="main" id="help-retry">Повторить</button><button id="help-model">Подобрать прошивку вручную</button><button id="help-web">Открыть настройки роутера</button><button id="help-vpn">Настроить VPN вручную</button><button id="help-manual">Открыть инструкцию</button><button id="help-find">Начать с поиска роутера</button></section>
@@ -119,13 +128,14 @@ function lock(on){document.querySelectorAll("button").forEach(b=>b.disabled=on&&
 function result(t,c){$("result").textContent=t;$("result").className=c;if(c!=="bad")show("s-help",false)}
 // Любая ошибка заканчивается следующим шагом: повтор, ручной подбор прошивки, ручная настройка или инструкция
 function help(kind,again){retry=again;lock(false);
- $("help-text").textContent=kind==="model"?"Автоматический подбор не выполнен. Найдите модель вручную: название и ревизия указаны на наклейке роутера":kind==="vpn"?"Повторите установку или загрузите файл конфигурации в настройки роутера вручную":kind==="router"?"Проверьте кабель и питание роутера, затем повторите":"Повторите действие. Если ошибка сохраняется, продолжите вручную по инструкции";
- show("help-retry",!!again);show("help-model",kind!=="vpn");show("help-vpn",kind==="vpn");show("help-web",!!$("host").value.trim());show("s-help",true);
+ $("help-text").textContent=kind==="model"?"Автоматический подбор не выполнен. Найдите модель вручную: название и ревизия указаны на наклейке роутера":kind==="vpn"?"Повторите установку или загрузите файл конфигурации в настройки роутера вручную":kind==="router"?"Проверьте кабель и питание роутера, затем повторите":kind==="sure"?"Название и ревизия указаны на наклейке роутера. Если они совпадают с выбранной моделью, продолжите установку":"Повторите действие. Если ошибка сохраняется, продолжите вручную по инструкции";
+ $("help-retry").textContent=kind==="sure"?"Модель проверена, продолжить":"Повторить";show("help-retry",!!again);show("help-model",kind!=="vpn");show("help-vpn",kind==="vpn");show("help-web",!!$("host").value.trim());show("s-help",true);
  if(kind==="model")openAny()}
 function fail(t,kind,again){show("s-log",true);result(t,"bad");help(kind,again)}
 function openAny(){show("s-any",true);if(!$("query").value&&router&&router.model)$("query").value=router.model;$("s-any").scrollIntoView()}
-async function follow(kind,again){show("s-log",true);result("Выполняется","");lock(true);$("s-log").scrollIntoView({block:"nearest"});
- for(let lost=0;;){let p;try{p=await(await fetch("/api/progress",{headers:{"X-Daze-Key":key}})).json();lost=0}catch{if(++lost<8){await pause(1000);continue}fail(CLOSED,"",()=>follow(kind,again));return false}
+async function follow(kind,again,stoppable){show("s-log",true);result("Выполняется","");lock(true);$("s-log").scrollIntoView({block:"nearest"});
+ for(let lost=0;;){let p;try{p=await(await fetch("/api/progress",{headers:{"X-Daze-Key":key}})).json();lost=0}catch{if(++lost<8){await pause(1000);continue}fail(CLOSED,"",()=>follow(kind,again,stoppable));return false}
+  if(stoppable)show("stop",!p.done&&!p.writing);
   $("log").textContent=p.log||"";$("log").scrollTop=1e9;
   if(p.done){lock(false);if(p.error){fail(p.error,p.help||kind,again);return false}result("Готово","good");return true}await pause(700)}}
 async function find(){lock(true);show("ask",false);show("s-help",false);$("password").value="";$("hosts").textContent="";$("found").className="";$("found").textContent="Выполняется поиск роутера";
@@ -135,8 +145,8 @@ async function find(){lock(true);show("ask",false);show("s-help",false);$("passw
  $("found").textContent=h.length>1?"Обнаружено несколько устройств. Выберите адрес роутера":"Обнаружен роутер: "+h[0];
  if(h.length===1)return check();
  for(const x of h){const b=document.createElement("button");b.textContent=x;b.onclick=()=>{$("host").value=x;check()};$("hosts").append(b)}}
-const WAY="Программа проверит совместимость модели и подберёт файл прошивки. Файл загружается в веб-интерфейсе роутера. После перезагрузки программа продолжит установку";
-const steps=["s-lost","s-ways","s-any","s-upgrade","s-temp","s-home","s-vpn","s-manage"];
+const WAY="Программа проверит совместимость модели и установит OpenWrt. Если автоматический способ для модели не предусмотрен, подберёт файл и покажет порядок установки. После перезагрузки роутера установка продолжится";
+const steps=["s-lost","s-ways","s-any","s-auto","s-upgrade","s-temp","s-home","s-vpn","s-manage"];
 async function check(){lock(true);$("found").className="";$("found").textContent="Выполняется проверка";show("s-help",false);const r=await api("check");lock(false);
  const ways=!$("s-ways").hidden;for(const s of steps)show(s,false);
  if(r.error){show("s-ways",ways);$("found").className="bad";$("found").textContent=r.error;help("router",check);return}
@@ -154,7 +164,7 @@ const openManual=()=>window.open("/"+key+"/manual","_blank","noopener");
 $("rescue").onclick=$("lost-manual").onclick=$("help-manual").onclick=openManual;
 $("help-retry").onclick=()=>{show("s-help",false);if(retry)retry()};$("help-model").onclick=openAny;$("help-find").onclick=find;
 $("help-web").onclick=()=>window.open("http://"+$("host").value.trim().replace(/^https?:\/\//,""),"_blank","noopener");
-$("stop").onclick=()=>{waiting=false};
+$("stop").onclick=async()=>{if(waiting){waiting=false;return}const r=await api("stop");if(r.error)result(r.error,"")};
 $("manual").onclick=async()=>{const r=await api("manual");$("manual-path").textContent=r.error||"Сохранено: "+r.data.path;$("manual-path").className=r.error?"bad":"good"};
 $("ready").onchange=()=>{const on=$("ready").checked;show("s-find",on);if(on)find();else for(const s of steps)show(s,false)};
 // После записи прошивки адрес и пароль меняются: ищем, пока роутер не ответит, и продолжаем с нужного шага
@@ -162,6 +172,8 @@ async function waitBack(first,fits=()=>true){waiting=true;show("stop",true);show
  const end=Date.now()+(first+10*60)*1000;let at=Date.now()+first*1000;
  while(waiting&&Date.now()<end){result("Ожидание подключения роутера. Не отключайте питание. Прошло "+Math.floor((Date.now()-end+(first+600)*1000)/60000)+" мин","");
   if(Date.now()>at){try{for(const h of (await api("find")).data.hosts||[]){const c=await api("check",{host:h});
+   // Прежний веб-интерфейс спустя 5 минут: заводская прошивка осталась на месте
+   if(!c.error&&c.data.kind==="stock"&&Date.now()>end-(5*60)*1000){waiting=false;show("stop",false);$("host").value=h;fail("Открывается прежний веб-интерфейс: OpenWrt не записана","model",()=>waitBack(0,fits));return false}
    if(!c.error&&["openwrt","password"].includes(c.data.kind)&&fits(c.data)){$("host").value=h;waiting=false;show("stop",false);lock(false);result("Роутер подключён","good");await check();$("s-find").scrollIntoView();return true}}}catch{}}
   await pause(5000)}
  const stopped=!waiting;waiting=false;show("stop",false);fail(stopped?"Ожидание остановлено":"Роутер не отвечает","router",()=>waitBack(0,fits));show("s-lost",true);$("s-lost").scrollIntoView();return false}
@@ -184,7 +196,26 @@ $("search").onclick=async()=>{const box=$("devices");box.className="";box.textCo
    const x=await api("firmware-write",{...id,agree:true});if(x.error)return fail(x.error,"model",write);if(await follow("model",write))await waitBack(60,permanent)};
   n.textContent=d.name;f.textContent=d.why;f.className=d.fit==="no"?"bad":d.fit==="yes"?"good":"";p.append(n,br(),f,br());
   if(d.fit!=="no"){if(router&&router.temporary)p.append(button("Записать на роутер",write));p.append(button("Скачать файл",get))}
+  const ways=!router||!router.openwrt?d.ways||[]:router.temporary?[]:["ssh"];
+  if(d.fit!=="no"&&ways.length){const b=button(router&&router.openwrt?"Установить заново":"Установить автоматически",()=>openAuto(d,ways,ways[0]));b.className="main";f.after(br(),b)}
+  else if(d.fit!=="no"&&!(router&&router.openwrt)){const s=document.createElement("span");s.textContent="Автоматическая установка для этой модели недоступна. Скачайте файл и выполните шаги ниже";f.after(br(),s)}
   p.append(link("Страница модели",d.page),link("Все файлы",d.files));box.append(p)}};
+// Первая установка: программа сама проходит веб-интерфейс, пишет по SSH или отдаёт файл роутеру в режиме восстановления
+const AUTO={web:["Через веб-интерфейс роутера","Программа откроет отдельное окно браузера, войдёт в веб-интерфейс роутера, найдёт раздел обновления прошивки и загрузит проверенный файл. Не закрывайте это окно. Если раздел не найден, программа попросит открыть его и продолжит установку"],
+ ssh:["По SSH","Система роутера основана на OpenWrt. Программа передаст официальный файл, проверит его на роутере и запишет. Настройки не сохраняются"],
+ tftp:["По сети в режиме восстановления","Роутер загрузит прошивку с этого компьютера. Требуется кабель, подключённый к порту LAN. Программа попросит нажать кнопку Reset, а система – разрешить временное изменение сетевого адреса"]};
+let auto=null;
+function openAuto(d,ways,way){auto={d,ways,way};$("auto-name").textContent=d.name+". "+AUTO[way][0];$("auto-text").textContent=AUTO[way][1];
+ show("auto-login",way!=="tftp");$("auto-password").value=$("auto-password").value||$("password").value;$("auto-other").textContent="";
+ for(const w of ways)if(w!==way)$("auto-other").append(button(AUTO[w][0],()=>openAuto(d,ways,w)));
+ show("s-auto",true);$("s-auto").scrollIntoView()}
+async function startAuto(sure){const {d,way}=auto,again=()=>startAuto(sure);
+ const r=await api("first",{id:d.id,target:d.target,name:d.name,way,sure:!!sure,agree:$("agree-auto").checked,password:$("auto-password").value,user:$("auto-user").value.trim()});
+ if(r.error)return fail(r.error,r.help||"",again);
+ const ok=await follow("model",again,true);show("stop",false);
+ if(!ok){const p=await(await fetch("/api/progress",{headers:{"X-Daze-Key":key}})).json().catch(()=>({}));if(p.help==="sure"){help("sure",()=>startAuto(true));return}if(p.writing)show("s-lost",true);show("s-auto",true);return}
+ await waitBack(60)}
+$("auto-start").onclick=()=>startAuto(false);
 $("query").onkeydown=e=>{if(e.key==="Enter")$("search").click()};
 const permanent=d=>!d.router||!d.router.temporary;
 $("check").onclick=check;

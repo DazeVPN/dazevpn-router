@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -162,8 +163,12 @@ func webBrand(host string) (brand string, answered bool) {
 			}
 			return nil
 		}}
+	port := ""
+	if p := os.Getenv("DAZE_LAB_WEB"); p != "" && os.Getenv("DAZE_LAB") == "1" {
+		port = ":" + p
+	}
 	for _, scheme := range []string{"http", "https"} {
-		res, err := c.Get(scheme + "://" + host + "/")
+		res, err := c.Get(scheme + "://" + host + port + "/")
 		if err != nil {
 			continue
 		}
