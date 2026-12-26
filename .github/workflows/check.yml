@@ -1,0 +1,56 @@
+name: Проверка
+on:
+  push: {branches: [main]}
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: 1.27.5, cache: false}
+      - run: |
+          cd app
+          sh build.sh "$(go env GOROOT)" "$RUNNER_TEMP/DazeVPN-Router.exe"
+          sh build-mac.sh "$(go env GOROOT)" "$RUNNER_TEMP/DazeVPN-Router-Mac.zip"
+          go vet ./... && go test ./...
+  open:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-15, build: "sh build-mac.sh", file: DazeVPN-Router-Mac.zip}
+          - {os: macos-15-intel, build: "sh build-mac.sh", file: DazeVPN-Router-Mac.zip}
+          - {os: windows-latest, build: "sh build.sh", file: DazeVPN-Router.exe}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run: {shell: bash}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@v5
+        with: {go-version: 1.27.5, cache: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: mkdir programs && cd app && ${{ matrix.build }} "$(go env GOROOT)" "../programs/${{ matrix.file }}"
+      - name: Адрес роутера, найденный программой, совпадает с системным
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then G=$(route -n get default | awk '/gateway/{print $2}')
+          else G=$(powershell -NoProfile -Command "(Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1).NextHop" | tr -d '\r'); fi
+          cd app && DAZE_GATEWAY="$G" go test -run TestRealGateway -v .
+      - run: pip install -q playwright
+      - run: python -X utf8 .github/tests/open.py programs
+      # Для Mac на Intel готового QEMU нет: полную установку этой версии проверяет Mac на Apple M через Rosetta
+      - name: Виртуальный роутер
+        if: matrix.os != 'macos-15-intel'
+        run: if [ "$RUNNER_OS" = macOS ]; then brew install -q qemu; else choco install -y --no-progress qemu | tail -3; fi
+      - name: Полная установка на роутер
+        if: matrix.os != 'macos-15-intel'
+        run: python -X utf8 .github/tests/install.py "programs/DazeVPN-Router$([ "$RUNNER_OS" = Windows ] && echo .exe)"
+      - name: Полная установка, версия для Intel
+        if: matrix.os == 'macos-15'
+        run: python -X utf8 .github/tests/install.py programs/DazeVPN-Router arch -x86_64

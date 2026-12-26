@@ -1,0 +1,179 @@
+{
+ "v": 1,
+ "status": "ok",
+ "kind": "vless",
+ "control": "10.0.2.2",
+ "xray": {
+  "log": {
+   "loglevel": "warning",
+   "access": "none"
+  },
+  "inbounds": [
+   {
+    "tag": "socks-in",
+    "listen": "127.0.0.1",
+    "port": 10808,
+    "protocol": "socks",
+    "settings": {
+     "udp": true,
+     "ip": "127.0.0.1"
+    }
+   }
+  ],
+  "outbounds": [
+   {
+    "tag": "edge-0",
+    "protocol": "vless",
+    "settings": {
+     "vnext": [
+      {
+       "address": "10.0.2.2",
+       "port": 18604,
+       "users": [
+        {
+         "id": "USER",
+         "encryption": "none"
+        }
+       ]
+      }
+     ]
+    },
+    "streamSettings": {
+     "network": "tcp",
+     "security": "reality",
+     "realitySettings": {
+      "serverName": "www.microsoft.com",
+      "publicKey": "PUBLIC",
+      "shortId": "a1b2c3d4",
+      "fingerprint": "safari"
+     }
+    }
+   }
+  ],
+  "observatory": {
+   "subjectSelector": [
+    "edge-"
+   ],
+   "probeURL": "https://www.gstatic.com/generate_204",
+   "probeInterval": "1m",
+   "enableConcurrency": true
+  },
+  "routing": {
+   "balancers": [
+    {
+     "tag": "vpn",
+     "selector": [
+      "edge-"
+     ],
+     "strategy": {
+      "type": "leastPing"
+     },
+     "fallbackTag": "edge-0"
+    }
+   ],
+   "rules": [
+    {
+     "type": "field",
+     "inboundTag": [
+      "socks-in"
+     ],
+     "balancerTag": "vpn"
+    }
+   ]
+  }
+ },
+ "singbox": {
+  "log": {
+   "level": "warn"
+  },
+  "dns": {
+   "servers": [
+    {
+     "type": "tcp",
+     "tag": "remote",
+     "server": "1.1.1.1",
+     "detour": "vpn"
+    },
+    {
+     "type": "udp",
+     "tag": "local",
+     "server": "77.88.8.8"
+    }
+   ],
+   "rules": [
+    {
+     "domain_regex": [
+      ".*\\.ru$"
+     ],
+     "server": "local"
+    }
+   ],
+   "final": "remote",
+   "strategy": "ipv4_only"
+  },
+  "inbounds": [
+   {
+    "type": "tun",
+    "tag": "tun-in",
+    "interface_name": "singtun",
+    "address": [
+     "172.19.0.1/30"
+    ],
+    "mtu": 1400,
+    "auto_route": true,
+    "auto_redirect": true,
+    "strict_route": true,
+    "route_exclude_address": [
+     "10.0.2.2/32",
+     "10.0.0.0/8",
+     "100.64.0.0/10",
+     "127.0.0.0/8",
+     "172.16.0.0/12",
+     "192.168.0.0/16"
+    ]
+   }
+  ],
+  "outbounds": [
+   {
+    "type": "socks",
+    "tag": "vpn",
+    "server": "127.0.0.1",
+    "server_port": 10808,
+    "version": "5"
+   },
+   {
+    "type": "direct",
+    "tag": "direct"
+   }
+  ],
+  "route": {
+   "auto_detect_interface": true,
+   "final": "vpn",
+   "default_domain_resolver": "local",
+   "rules": [
+    {
+     "action": "sniff"
+    },
+    {
+     "protocol": "dns",
+     "action": "hijack-dns"
+    },
+    {
+     "ip_cidr": [
+      "10.0.2.2/32"
+     ],
+     "outbound": "direct"
+    },
+    {
+     "domain_regex": [
+      ".*\\.ru$"
+     ],
+     "outbound": "direct"
+    }
+   ],
+   "rule_set": []
+  }
+ },
+ "rules": [],
+ "hash": "lab"
+}

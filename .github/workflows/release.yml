@@ -1,0 +1,23 @@
+name: Выпуск
+on:
+  push: {tags: ["v*"]}
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: 1.27.5, cache: false}
+      - run: |
+          mkdir programs && cd app
+          sh build.sh "$(go env GOROOT)" ../programs/DazeVPN-Router.exe
+          sh build-mac.sh "$(go env GOROOT)" ../programs/DazeVPN-Router-Mac.zip
+          go test ./...
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          cd programs
+          { cat ../.github/release.md; printf '\n**SHA-256**\n\n```\n'; sha256sum *; printf '```\n'; } > ../notes.md
+          gh release create "$GITHUB_REF_NAME" * --title "DazeVPN для роутера ${GITHUB_REF_NAME#v}" --notes-file ../notes.md --verify-tag

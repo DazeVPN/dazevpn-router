@@ -1,0 +1,26 @@
+diff --git a/main.go b/main.go
+index b0d479c..6c3cd04 100644
+--- a/main.go
++++ b/main.go
+@@ -224,6 +224,21 @@ func main() {
+ 
+ 	device := device.NewDevice(tdev, conn.NewDefaultBind(), logger)
+ 
++	// DazeVPN: настройка из файла в формате UAPI, без отдельной программы awg
++	if path := os.Getenv("DAZE_UAPI_FILE"); path != "" {
++		body, err := os.ReadFile(path)
++		if err == nil {
++			err = device.IpcSet(string(body))
++		}
++		if err == nil {
++			err = device.Up()
++		}
++		if err != nil {
++			logger.Errorf("Config failed: %v", err)
++			os.Exit(ExitSetupFailed)
++		}
++	}
++
+ 	logger.Verbosef("Device started")
+ 
+ 	errs := make(chan error)
