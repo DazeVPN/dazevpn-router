@@ -78,7 +78,7 @@ type Request struct {
 	Host, Password, Link, Name string
 	ID, Target, Query, Kind    string
 	User, Way                  string
-	Agree, Sure                bool
+	Agree, Sure, Quick         bool
 	Home                       Home
 }
 
@@ -129,8 +129,19 @@ func (a *App) handle(action string, q Request) (any, error) {
 		return map[string]any{"hosts": findRouters()}, nil
 	case "check":
 		return checkRouter(q.Host, q.Password)
-	case "search":
-		ver, found, err := search(q.Query)
+	case "search", "identify":
+		var ver string
+		var found []Device
+		var err error
+		if action == "search" {
+			ver, found, err = search(q.Query)
+		} else {
+			f := &first{a: a, host: q.Host, password: q.Password, user: strings.TrimSpace(q.User)}
+			if os.Getenv("DAZE_LAB") == "1" {
+				f.port = os.Getenv("DAZE_LAB_WEB")
+			}
+			ver, found, err = f.identify(q.Quick)
+		}
 		if err != nil {
 			return nil, err
 		}

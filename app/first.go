@@ -66,7 +66,7 @@ func firstImage(id, target string) (p owProfile, im owImage, base string, err er
 	return
 }
 
-var sureErr = manualErr("Роутер не сообщил название модели. Ничего не изменено. Сверьте модель и ревизию с наклейкой и подтвердите установку")
+var sureErr = manualErr("Роутер не сообщил название модели. Ничего не изменено. Сверьте модель и ревизию и подтвердите установку")
 
 type first struct {
 	a                        *App
@@ -155,7 +155,7 @@ func (f *first) overSSH(listed bool) error {
 		match = match || b == i.Board
 	}
 	if !match {
-		return manualErr("Роутер сообщил другую модель: " + i.Board + ". Ничего не изменено. Проверьте модель и ревизию на наклейке")
+		return manualErr("Роутер сообщил другую модель: " + i.Board + ". Ничего не изменено. Проверьте модель и ревизию")
 	}
 	fmt.Fprintln(f.log, "Загрузка OpenWrt с openwrt.org")
 	image, err := checked(base+im.Name, im.Sha256)
@@ -240,6 +240,20 @@ func (f *first) start(b *Browser) error {
 		}
 	}
 	return b.open(u.String())
+}
+
+// enter заполняет страницу входа
+func (f *first) enter(b *Browser) {
+	if b.do("focus", "user") == "ok" {
+		b.typeText(f.login())
+	}
+	if b.do("focus", "password") == "ok" {
+		b.typeText(f.password)
+		if b.do("enter", nil) != "ok" {
+			b.pressEnter()
+		}
+	}
+	time.Sleep(3 * time.Second)
 }
 
 func (f *first) login() string {
@@ -339,16 +353,7 @@ func (f *first) findUpload(b *Browser) error {
 		if s.Passwords > 0 {
 			if s.Passwords == 1 && logins < 2 && f.password != "" && f.ownPage(s.Host) {
 				logins++
-				if b.do("focus", "user") == "ok" {
-					b.typeText(f.login())
-				}
-				if b.do("focus", "password") == "ok" {
-					b.typeText(f.password)
-					if b.do("enter", nil) != "ok" {
-						b.pressEnter()
-					}
-				}
-				time.Sleep(3 * time.Second)
+				f.enter(b)
 				continue
 			}
 			hand = true
@@ -452,7 +457,7 @@ func (f *first) upload(b *Browser, before scanned) error {
 			if now == "" || now != refused {
 				refused, since = now, time.Now()
 			} else if time.Since(since) > 20*time.Second {
-				return manualErr("Заводская прошивка не приняла файл: «" + now + "». Если на роутере мигают индикаторы, подождите 5 минут, не отключая питание. Проверьте модель и ревизию на наклейке, порядок установки приведён на странице модели")
+				return manualErr("Заводская прошивка не приняла файл: «" + now + "». Если на роутере мигают индикаторы, подождите 5 минут, не отключая питание. Проверьте модель и ревизию, порядок установки приведён на странице модели")
 			}
 		}
 	}

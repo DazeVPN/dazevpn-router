@@ -192,7 +192,7 @@ type Check struct {
 
 func checkRouter(host, password string) (Check, error) {
 	if !privateAddr(host) {
-		return Check{}, errors.New("Укажите адрес роутера в локальной сети. Адрес указан на наклейке роутера")
+		return Check{}, errHost
 	}
 	brand, web := webBrand(host)
 	r, err := dial(host, password)

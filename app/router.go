@@ -21,6 +21,8 @@ type Router struct {
 	Addr string
 }
 
+var errHost = errors.New("Укажите адрес роутера в локальной сети. Адрес указан на наклейке роутера")
+
 var errPassword = errors.New("Неверный пароль")
 
 // Программа ходит только в домашнюю сеть: пароль роутера не должен уйти наружу
@@ -31,7 +33,7 @@ func privateAddr(host string) bool {
 
 func dial(host, password string) (*Router, error) {
 	if !privateAddr(host) {
-		return nil, errors.New("Укажите адрес роутера в локальной сети. Адрес указан на наклейке роутера")
+		return nil, errHost
 	}
 	port := "22"
 	if p := os.Getenv("DAZE_LAB_PORT"); p != "" {
@@ -212,7 +214,7 @@ func (r *Router) writeFirmware(id, target, dir string, log io.Writer) error {
 		im, image, err = permanent(i, dir, log)
 	} else {
 		if target != i.Target {
-			return manualErr("Выбранная модель построена на другой платформе. Ничего не записано. Проверьте модель и ревизию на наклейке")
+			return manualErr("Выбранная модель построена на другой платформе. Ничего не записано. Проверьте модель и ревизию")
 		}
 		var base string
 		if _, im, base, err = chosen(id, target, "sysupgrade"); err == nil {
@@ -243,7 +245,7 @@ func (r *Router) checkImage(image []byte, sum string, byHand bool, log io.Writer
 	var b bytes.Buffer
 	if code, err := r.run("sysupgrade -T /tmp/daze-firmware.bin", nil, &b, time.Minute); err != nil || code != 0 {
 		fmt.Fprintln(log, strings.TrimSpace(b.String()))
-		return manualErr("OpenWrt отклонила файл прошивки. Ничего не записано. Проверьте модель и ревизию на наклейке и подберите прошивку вручную")
+		return manualErr("OpenWrt отклонила файл прошивки. Ничего не записано. Проверьте модель и ревизию и подберите прошивку вручную")
 	}
 	// Модель выбрал человек: без сведений о модели внутри файла OpenWrt не заметила бы ошибку
 	if byHand && strings.Contains(b.String(), "metadata not") {

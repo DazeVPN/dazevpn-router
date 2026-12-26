@@ -30,6 +30,7 @@ type Browser struct {
 	dialogs  []string // что спрашивала страница
 	basic    string   // пароль для роутеров, которые спрашивают его средствами браузера. Уходит только на адрес роутера
 	gone     chan struct{}
+	hidden   bool // только чтение модели: на вопросы страниц ответ «нет»
 }
 
 type answer struct {
@@ -75,7 +76,10 @@ func browserPath() string {
 	return ""
 }
 
-func openBrowser() (*Browser, error) {
+func openBrowser() (*Browser, error) { return launch(false) }
+
+// launch: hidden – без окна, когда нужно только прочитать страницу
+func launch(hidden bool) (*Browser, error) {
 	path := browserPath()
 	if path == "" {
 		return nil, errors.New("Не найден браузер Edge или Chrome")
@@ -86,10 +90,10 @@ func openBrowser() (*Browser, error) {
 	}
 	args := []string{"--user-data-dir=" + dir, "--remote-debugging-port=0", "--remote-allow-origins=http://127.0.0.1", "--no-first-run", "--no-default-browser-check",
 		"--no-proxy-server", "--ignore-certificate-errors", "--disable-sync", "--disable-extensions", "--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,Translate", "--new-window", "about:blank"}
-	if os.Getenv("DAZE_LAB") == "1" {
+	if hidden || os.Getenv("DAZE_LAB") == "1" {
 		args = append([]string{"--headless=new"}, args...)
 	}
-	b := &Browser{cmd: exec.Command(path, args...), dir: dir, answers: map[int]chan answer{}, sessions: map[string]string{}, gone: make(chan struct{})}
+	b := &Browser{hidden: hidden, cmd: exec.Command(path, args...), dir: dir, answers: map[int]chan answer{}, sessions: map[string]string{}, gone: make(chan struct{})}
 	if err = b.cmd.Start(); err != nil {
 		os.RemoveAll(dir)
 		return nil, err
@@ -149,6 +153,8 @@ func (b *Browser) read() {
 			b.mu.Unlock()
 			if accept {
 				b.send("Page.handleJavaScriptDialog", map[string]any{"accept": true}, m.SessionID, nil)
+			} else if b.hidden { // окна не видно, ответить некому
+				b.send("Page.handleJavaScriptDialog", map[string]any{"accept": false}, m.SessionID, nil)
 			}
 		}
 		if m.Method == "Fetch.requestPaused" {

@@ -90,30 +90,42 @@ func words(s string) []string {
 	}, strings.ToLower(s)))
 }
 
-// search ищет модель в списке OpenWrt: должны совпасть все слова запроса
-func search(q string) (string, []Device, error) {
-	want := words(q)
-	if len(strings.Join(want, "")) < 3 {
-		return "", nil, errors.New("Введите модель, указанную на наклейке роутера")
-	}
+type overviewItem struct {
+	ID, Target string
+	Titles     []Title
+}
+
+// overview – все модели текущей версии OpenWrt
+func overview() (string, []overviewItem, error) {
 	ver, err := stable()
 	if err != nil {
 		return "", nil, err
 	}
-	var v struct {
-		Profiles []struct {
-			ID, Target string
-			Titles     []Title
-		}
-	}
+	var v struct{ Profiles []overviewItem }
 	if err = fetchJSON(owBase+"/releases/"+ver+"/.overview.json", &v); err != nil {
 		return "", nil, err
 	}
-	found := []Device{}
+	list := []overviewItem{}
 	for _, p := range v.Profiles {
-		if strings.HasSuffix(p.ID, "-ubootmod") {
-			continue // нужен другой загрузчик: с заводской прошивки этот файл ставить нельзя
+		if !strings.HasSuffix(p.ID, "-ubootmod") { // нужен другой загрузчик: с заводской прошивки этот файл ставить нельзя
+			list = append(list, p)
 		}
+	}
+	return ver, list, nil
+}
+
+// search ищет модель в списке OpenWrt: должны совпасть все слова запроса
+func search(q string) (string, []Device, error) {
+	want := words(q)
+	if len(strings.Join(want, "")) < 3 {
+		return "", nil, errors.New("Введите название модели")
+	}
+	ver, list, err := overview()
+	if err != nil {
+		return "", nil, err
+	}
+	found := []Device{}
+	for _, p := range list {
 		for _, t := range p.Titles {
 			have, ok := strings.Join(words(t.String()), " "), true
 			for _, w := range want {
