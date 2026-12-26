@@ -54,19 +54,19 @@ func TestFactoryFileIsCheckedAndNeverGuessed(t *testing.T) {
 	image := []byte("factory")
 	fakeOpenWrt(t, image, sumOf(image))
 	dir, cache := t.TempDir(), t.TempDir()
-	if err := fetchFactory("acme_x1-v2", "a/b", dir, cache, io.Discard); err != nil {
+	if err := fetchImage("acme_x1-v2", "a/b", "factory", dir, cache, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(dir, "openwrt-x1-fac.bin")); !bytes.Equal(got, image) {
 		t.Fatal("wrong file")
 	}
 	for _, c := range [][2]string{{"acme_x1-v1", "a/b"}, {"nope", "a/b"}, {"acme_x1-v2", "../../evil"}, {"../x", "a/b"}} {
-		if fetchFactory(c[0], c[1], dir, cache, io.Discard) == nil {
+		if fetchImage(c[0], c[1], "factory", dir, cache, io.Discard) == nil {
 			t.Fatal(c, "accepted")
 		}
 	}
 	fakeOpenWrt(t, []byte("tampered"), sumOf(image))
-	if empty := t.TempDir(); fetchFactory("acme_x1-v2", "a/b", empty, cache, io.Discard) == nil {
+	if empty := t.TempDir(); fetchImage("acme_x1-v2", "a/b", "factory", empty, cache, io.Discard) == nil {
 		t.Fatal("tampered file accepted")
 	}
 }

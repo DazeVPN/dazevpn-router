@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -112,7 +113,7 @@ func TestFirmwareIsWrittenOnlyWhenEverythingMatches(t *testing.T) {
 			}
 			fakeOpenWrt(t, file, sum)
 			if c.offline {
-				if err := fetchFactory("acme_x1-v2", "a/b", t.TempDir(), dir, io.Discard); err != nil {
+				if err := fetchImage("acme_x1-v2", "a/b", "factory", t.TempDir(), dir, io.Discard); err != nil {
 					t.Fatal(err)
 				}
 				owBase = "http://127.0.0.1:1"
@@ -132,12 +133,44 @@ func TestFirmwareIsWrittenOnlyWhenEverythingMatches(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = r.writeFirmware(dir, io.Discard)
+			err = r.writeFirmware("", "", dir, io.Discard)
 			wrote := strings.Contains(strings.Join(*seen, "\n"), "sysupgrade -n")
 			if wrote != c.ok || (err == nil) != c.ok {
 				t.Fatalf("wrote=%v err=%v", wrote, err)
 			}
 		})
+	}
+}
+
+// Модель выбрал человек: пишем только на ту же платформу и только если OpenWrt сама узнала модель внутри файла
+func TestModelChosenByHand(t *testing.T) {
+	image := []byte("firmware")
+	for name, c := range map[string]struct {
+		id, target, said string
+		codes            map[string]uint32
+		ok               bool
+	}{
+		"подходит":             {id: "acme_x1-v2", target: "a/b", ok: true},
+		"другая платформа":     {id: "acme_x1-v2", target: "a/c"},
+		"нет в списке":         {id: "acme_x9", target: "a/b"},
+		"OpenWrt отклонила":    {id: "acme_x1-v2", target: "a/b", codes: map[string]uint32{"sysupgrade -T": 1}},
+		"в файле нет сведений": {id: "acme_x1-v2", target: "a/b", said: "Image metadata not present"},
+	} {
+		fakeOpenWrt(t, image, sumOf(image))
+		a := map[string]string{"DISTRIB_RELEASE": "25.12.7", "DISTRIB_TARGET": "a/b", "board_name": "acme,unknown", "/proc/mounts": "yes", "sha256sum": sumOf(image) + "  x", "sysupgrade -T": c.said}
+		_, seen := fakeRouter(t, a, c.codes)
+		r, err := dial("127.0.0.1", "secret")
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = r.writeFirmware(c.id, c.target, t.TempDir(), io.Discard)
+		if wrote := strings.Contains(strings.Join(*seen, "\n"), "sysupgrade -n"); wrote != c.ok || (err == nil) != c.ok || !c.ok && helpOf(err) != "model" {
+			t.Fatal(name, wrote, err)
+		}
+		// Без выбора человека незнакомая плата не угадывается, а предлагается ручной подбор
+		if err = r.writeFirmware("", "", t.TempDir(), io.Discard); helpOf(err) != "model" {
+			t.Fatal(name, err)
+		}
 	}
 }
 
@@ -171,5 +204,27 @@ func TestOnlyOurLinksAndConsent(t *testing.T) {
 		if _, err := a.handle(act, Request{}); err == nil || a.busy {
 			t.Fatal(act, "started without consent")
 		}
+	}
+}
+
+// Роутер во время загрузки принимает соединение и молчит: программа должна отступить и попробовать снова
+func TestSilentRouterDoesNotHang(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	done := make(chan error, 1)
+	go func() {
+		_, err := connect(l.Addr().String(), &ssh.ClientConfig{Timeout: 200 * time.Millisecond, HostKeyCallback: ssh.InsecureIgnoreHostKey()})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("молчащий роутер принят за рабочий")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("программа зависла")
 	}
 }

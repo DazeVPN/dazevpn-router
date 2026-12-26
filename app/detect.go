@@ -182,7 +182,6 @@ type Check struct {
 	Kind   string `json:"kind"`
 	Brand  string `json:"brand"`
 	Latest string `json:"latest"`
-	Flash  bool   `json:"flash"` // сборка, которой разрешено менять прошивку
 	Router *Info  `json:"router"`
 }
 
@@ -218,7 +217,7 @@ func checkRouter(host, password string) (Check, error) {
 		}
 		return Check{Kind: "stock", Brand: brand}, nil
 	}
-	c := Check{Kind: "openwrt", Router: &i, Flash: flash != ""}
+	c := Check{Kind: "openwrt", Router: &i}
 	if v, err := stable(); err == nil && !i.Temporary && newer(i.OpenWrt, v) {
 		c.Latest = v
 	}

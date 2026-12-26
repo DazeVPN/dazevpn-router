@@ -1,4 +1,4 @@
-// DazeVPN для роутера: программа для компьютера. Ставит OpenWrt на проверенные модели
+// DazeVPN для роутера: программа для компьютера. Ставит OpenWrt на модели из официального списка
 // и подключение DazeVPN: VLESS, WireGuard или AmneziaWG – то, что выбрано в профиле
 package main
 
@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -26,6 +27,7 @@ type App struct {
 	busy bool
 	log  bytes.Buffer
 	err  string
+	help string // чем продолжить после ошибки, см. helpOf
 	done bool
 	dir  string
 	key  string
@@ -41,21 +43,31 @@ func (l lockedLog) Write(p []byte) (int, error) {
 }
 
 // job запускает долгую операцию. Одновременно только одна: две записи на роутер недопустимы
+// safely: внутренняя ошибка в одном действии не закрывает программу
+func safely(f func() error) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = errors.New("Внутренняя ошибка программы. Повторите действие или продолжите по инструкции")
+		}
+	}()
+	return f()
+}
+
 func (a *App) job(f func(io.Writer) error) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.busy {
 		return errors.New("Дождитесь завершения текущей операции")
 	}
-	a.busy, a.done, a.err = true, false, ""
+	a.busy, a.done, a.err, a.help = true, false, "", ""
 	a.log.Reset()
 	go func() {
-		err := f(lockedLog{a})
+		err := safely(func() error { return f(lockedLog{a}) })
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		a.busy, a.done = false, true
 		if err != nil {
-			a.err = err.Error()
+			a.err, a.help = err.Error(), helpOf(err)
 		}
 	}()
 	return nil
@@ -63,7 +75,7 @@ func (a *App) job(f func(io.Writer) error) error {
 
 type Request struct {
 	Host, Password, Link, Name string
-	ID, Target, Query          string
+	ID, Target, Query, Kind    string
 	Agree                      bool
 	Home                       Home
 }
@@ -80,22 +92,19 @@ func (a *App) with(q Request, f func(*Router, io.Writer) error) error {
 }
 
 // saveManual кладёт инструкцию рядом с загрузками: она нужна, когда интернета нет
-func saveManual(dir string) (string, error) {
+func saveManual(dirs ...string) (string, error) {
 	page, err := assets.ReadFile("assets/manual.html")
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, "DazeVPN-роутер-инструкция.html")
-	if os.WriteFile(path, page, 0o644) != nil {
-		return "", errors.New("Не удалось сохранить инструкцию в папку «Загрузки». Ничего не изменено")
+	path, err := saveFile("DazeVPN-роутер-инструкция.html", page, dirs...)
+	if err != nil {
+		return "", errors.New("Не удалось сохранить инструкцию на компьютер. Ничего не изменено. Освободите место на диске и повторите")
 	}
 	return path, nil
 }
 
 func (a *App) handle(action string, q Request) (any, error) {
-	if flash == "" && untested[action] {
-		return nil, errUntested
-	}
 	q.Host = cleanHost(q.Host)
 	needAgree := map[string]bool{"install": true, "firmware-write": true, "upgrade": true}
 	if (needAgree[action] || action == "command" && q.Name == "remove") && !q.Agree {
@@ -103,13 +112,13 @@ func (a *App) handle(action string, q Request) (any, error) {
 	}
 	if needAgree[action] {
 		// Дальше интернет может пропасть: инструкция должна уже лежать на компьютере
-		if _, err := saveManual(downloads()); err != nil {
+		if _, err := saveManual(downloads(), a.dir, os.TempDir()); err != nil {
 			return nil, err
 		}
 	}
 	switch action {
 	case "manual":
-		path, err := saveManual(downloads())
+		path, err := saveManual(downloads(), a.dir, os.TempDir())
 		if err == nil {
 			openPath(path)
 		}
@@ -126,15 +135,16 @@ func (a *App) handle(action string, q Request) (any, error) {
 		type row struct {
 			Device
 			Fit
-			Page string `json:"page"`
+			Page  string `json:"page"`
+			Files string `json:"files"`
 		}
 		rows := []row{}
 		for _, d := range found {
-			rows = append(rows, row{d, fits(d.ID), devicePage(d)})
+			rows = append(rows, row{d, fits(d.ID), devicePage(d), allFiles(ver, d)})
 		}
 		return map[string]any{"version": ver, "devices": rows}, nil
 	case "fetch":
-		return nil, a.job(func(log io.Writer) error { return fetchFactory(q.ID, q.Target, downloads(), a.dir, log) })
+		return nil, a.job(func(log io.Writer) error { return fetchImage(q.ID, q.Target, q.Kind, downloads(), a.dir, log) })
 	case "upgrade":
 		return nil, a.with(q, func(r *Router, log io.Writer) error { return r.upgrade(a.dir, log) })
 	case "install":
@@ -144,7 +154,7 @@ func (a *App) handle(action string, q Request) (any, error) {
 	case "setup":
 		return nil, a.with(q, func(r *Router, log io.Writer) error { return r.setup(q.Home, log) })
 	case "firmware-write":
-		return nil, a.with(q, func(r *Router, log io.Writer) error { return r.writeFirmware(a.dir, log) })
+		return nil, a.with(q, func(r *Router, log io.Writer) error { return r.writeFirmware(q.ID, q.Target, a.dir, log) })
 	}
 	return nil, errors.New("Неизвестное действие")
 }
@@ -183,7 +193,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	if req.URL.Path == "/api/progress" {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		reply(map[string]any{"busy": a.busy, "done": a.done, "error": a.err, "log": a.log.String()})
+		reply(map[string]any{"busy": a.busy, "done": a.done, "error": a.err, "help": a.help, "log": a.log.String()})
 		return
 	}
 	var q Request
@@ -191,9 +201,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "bad request", 400)
 		return
 	}
-	v, err := a.handle(req.URL.Path[len("/api/"):], q)
+	var v any
+	err := safely(func() (err error) { v, err = a.handle(strings.TrimPrefix(req.URL.Path, "/api/"), q); return })
 	if err != nil {
-		reply(map[string]any{"error": err.Error()})
+		reply(map[string]any{"error": err.Error(), "help": helpOf(err)})
 		return
 	}
 	reply(map[string]any{"ok": true, "data": v})

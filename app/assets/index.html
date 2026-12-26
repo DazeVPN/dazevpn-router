@@ -33,13 +33,13 @@ li::before{content:counter(n);position:absolute;left:0;top:18px;width:36px;heigh
 footer{margin-top:28px;text-align:center}
 @media(max-width:560px){.pair{grid-template-columns:1fr}header div,main{padding-left:16px;padding-right:16px}main{padding-top:32px}section{padding:18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-</style></head><body>
+section{scroll-margin-top:84px}#howto{margin-top:16px}</style></head><body>
 <header><div><img src="/duck.webp" alt=""><b>DazeVPN</b><button id="rescue">Инструкция</button></div></header>
 <main>
 <h1>Установка на роутер</h1><p>Введённые пароли используются только для подключения к роутеру и не передаются на серверы DazeVPN</p>
 
 <section id="s-before"><h2>Подготовка</h2>
-<div class="warn"><b>Во время установки подключение к интернету может прерываться</b><br>Если на роутере нет OpenWrt, прошивка устанавливается вручную в его веб-интерфейсе</div>
+<div class="warn"><b>Во время установки подключение к интернету может прерываться</b><br>Если на роутере нет OpenWrt, программа подберёт файл прошивки, первая установка выполняется в веб-интерфейсе роутера</div>
 <ol style="margin-top:16px"><li><b>Подготовьте резервное подключение</b><br>Проверьте работу мобильного интернета на телефоне</li>
 <li><b>Подключите компьютер к порту LAN роутера</b><br>После установки OpenWrt сеть Wi-Fi по умолчанию отключена</li>
 <li><b>Подготовьте данные для подключения к провайдеру</b><br>Логин и пароль указаны в договоре или в настройках роутера</li>
@@ -62,6 +62,8 @@ footer{margin-top:28px;text-align:center}
 <p>Модель и аппаратная ревизия указаны на наклейке роутера. Для разных ревизий используются разные файлы прошивки. Объём памяти проверяется автоматически</p>
 <label>Модель<input id="query" autocomplete="off"></label>
 <button class="main" id="search">Найти</button><div id="devices" role="status" style="margin-top:12px"></div>
+<p style="margin-top:12px">Если модель не найдена, проверьте её в <a href="https://firmware-selector.openwrt.org/" target="_blank" rel="noopener">официальном подборе прошивок</a> и <a href="https://openwrt.org/toh/start" target="_blank" rel="noopener">списке устройств OpenWrt</a>. Если роутера нет и там, используйте заводскую прошивку</p>
+<button id="any-keep">Использовать заводскую прошивку</button>
 <div id="howto" hidden><div class="warn">Замена прошивки может привести к неисправности роутера и прекращению гарантии производителя. Подключите компьютер к порту LAN и не отключайте питание во время записи</div>
 <ol style="margin-top:16px"><li><b>Ознакомьтесь со страницей модели</b><br>На ней описаны установка OpenWrt и восстановление заводской прошивки</li>
 <li><b>Загрузите файл в веб-интерфейсе роутера</b><br>Откройте раздел обновления прошивки и выберите скачанный файл. Если файл отклонён, не используйте другие файлы: порядок установки приведён на странице модели</li>
@@ -74,13 +76,10 @@ footer{margin-top:28px;text-align:center}
 <button data-act="upgrade">Обновить</button></section>
 
 <section id="s-temp" hidden><h2>Завершение установки OpenWrt</h2>
-<p>Запущена временная система OpenWrt. После проверки модели и файла будет записана постоянная прошивка</p>
+<p>Запущена временная система OpenWrt. После проверки модели и файла будет записана постоянная прошивка. Если модель не определится автоматически, программа предложит выбрать её вручную</p>
+<div class="warn">Запись прошивки может привести к неисправности роутера и прекращению гарантии производителя. Подключите компьютер к порту LAN и не отключайте питание</div>
 <label class="agree"><input type="checkbox" id="agree-write"><span>Подтверждаю запись OpenWrt на роутер</span></label>
 <button class="main" data-act="firmware-write">Записать</button></section>
-
-<section id="s-new" hidden><h2>Первоначальная настройка OpenWrt</h2>
-<p>Требуется только после новой установки OpenWrt. Задайте пароль роутера, настройте подключение к интернету и Wi-Fi в веб-интерфейсе. Порядок действий приведён в инструкции</p>
-<button id="new-manual">Открыть инструкцию</button></section>
 
 <section id="s-home" hidden><h2>Wi-Fi и интернет</h2>
 <p>Требуется только после новой установки OpenWrt. Подключение без логина (DHCP) настраивается автоматически. Подключение L2TP и статический адрес настраиваются в веб-интерфейсе роутера</p>
@@ -105,74 +104,98 @@ footer{margin-top:28px;text-align:center}
 <li><b>Перезагрузите роутер</b><br>Если запись прошивки завершена, отключите питание роутера на 10 секунд, включите его и подождите 3 минуты</li>
 <li><b>Откройте инструкцию</b><br>Приведены действия при отсутствии интернета, утере пароля и ошибке загрузки роутера<br><button id="lost-manual">Открыть инструкцию</button><button data-wait>Повторить поиск</button></li></ol></section>
 
-<section id="s-log" hidden><h2>Ход выполнения</h2><pre id="log"></pre><p id="result" role="status" style="margin:12px 0 0"></p></section>
+<section id="s-log" hidden><h2>Ход выполнения</h2><pre id="log"></pre><p id="result" role="status" style="margin:12px 0 0"></p><button id="stop" hidden>Остановить ожидание</button></section>
+
+<section id="s-help" hidden><h2>Дальнейшие действия</h2><p id="help-text"></p>
+<button class="main" id="help-retry">Повторить</button><button id="help-model">Подобрать прошивку вручную</button><button id="help-web">Открыть настройки роутера</button><button id="help-vpn">Настроить VPN вручную</button><button id="help-manual">Открыть инструкцию</button><button id="help-find">Начать с поиска роутера</button></section>
 <footer><a href="https://github.com/DazeVPN/dazevpn-router" target="_blank" rel="noopener noreferrer">Исходный код на GitHub</a></footer>
 </main><script>
-const $=id=>document.getElementById(id),key=location.pathname.slice(1);let last=null;
+const $=id=>document.getElementById(id),key=location.pathname.slice(1);let retry=null,router=null,waiting=false;
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const show=(id,on)=>$(id).hidden=!on;
-async function api(a,b){const r=await fetch("/api/"+a,{method:"POST",headers:{"X-Daze-Key":key,"Content-Type":"application/json"},body:JSON.stringify({host:$("host").value.trim(),password:$("password").value,...b})});return r.json()}
-function lock(on){document.querySelectorAll("button").forEach(b=>b.disabled=on)}
-function result(t,c){$("result").textContent=t;$("result").className=c}
-async function follow(){show("s-log",true);result("Выполняется","");lock(true);$("s-log").scrollIntoView({block:"nearest"});
- for(;;){let p;try{p=await(await fetch("/api/progress",{headers:{"X-Daze-Key":key}})).json()}catch{result("Программа закрыта. Запустите её повторно","bad");return}
+const CLOSED="Программа не отвечает. Если её окно закрыто, запустите программу повторно. Инструкция сохранена в папке «Загрузки»";
+async function api(a,b){try{const r=await fetch("/api/"+a,{method:"POST",headers:{"X-Daze-Key":key,"Content-Type":"application/json"},body:JSON.stringify({host:$("host").value.trim(),password:$("password").value,...b})});return await r.json()}catch{return{error:CLOSED}}}
+function lock(on){document.querySelectorAll("button").forEach(b=>b.disabled=on&&b.id!=="stop")}
+function result(t,c){$("result").textContent=t;$("result").className=c;if(c!=="bad")show("s-help",false)}
+// Любая ошибка заканчивается следующим шагом: повтор, ручной подбор прошивки, ручная настройка или инструкция
+function help(kind,again){retry=again;lock(false);
+ $("help-text").textContent=kind==="model"?"Автоматический подбор не выполнен. Найдите модель вручную: название и ревизия указаны на наклейке роутера":kind==="vpn"?"Повторите установку или загрузите файл конфигурации в настройки роутера вручную":kind==="router"?"Проверьте кабель и питание роутера, затем повторите":"Повторите действие. Если ошибка сохраняется, продолжите вручную по инструкции";
+ show("help-retry",!!again);show("help-model",kind!=="vpn");show("help-vpn",kind==="vpn");show("help-web",!!$("host").value.trim());show("s-help",true);
+ if(kind==="model")openAny()}
+function fail(t,kind,again){show("s-log",true);result(t,"bad");help(kind,again)}
+function openAny(){show("s-any",true);if(!$("query").value&&router&&router.model)$("query").value=router.model;$("s-any").scrollIntoView()}
+async function follow(kind,again){show("s-log",true);result("Выполняется","");lock(true);$("s-log").scrollIntoView({block:"nearest"});
+ for(let lost=0;;){let p;try{p=await(await fetch("/api/progress",{headers:{"X-Daze-Key":key}})).json();lost=0}catch{if(++lost<8){await pause(1000);continue}fail(CLOSED,"",()=>follow(kind,again));return false}
   $("log").textContent=p.log||"";$("log").scrollTop=1e9;
-  if(p.done){lock(false);result(p.error||"Готово",p.error?"bad":"good");return !p.error}await new Promise(r=>setTimeout(r,700))}}
-async function find(){lock(true);show("ask",false);$("password").value="";$("hosts").textContent="";$("found").className="";$("found").textContent="Выполняется поиск роутера";
+  if(p.done){lock(false);if(p.error){fail(p.error,p.help||kind,again);return false}result("Готово","good");return true}await pause(700)}}
+async function find(){lock(true);show("ask",false);show("s-help",false);$("password").value="";$("hosts").textContent="";$("found").className="";$("found").textContent="Выполняется поиск роутера";
  for(const s of steps)show(s,false);
- let h=[];try{h=(await api("find")).data.hosts}catch{}lock(false);$("host").value=h[0]||"";$("host").placeholder="";
- if(!h.length){$("found").textContent="Роутер не обнаружен. Проверьте подключение или введите адрес вручную. Адрес указан на наклейке роутера";return}
+ const r=await api("find"),h=r.data?r.data.hosts||[]:[];lock(false);$("host").value=h[0]||"";$("host").placeholder="";
+ if(!h.length){$("found").textContent=r.error||"Роутер не обнаружен. Проверьте подключение или введите адрес вручную. Адрес указан на наклейке роутера";help("router",find);return}
  $("found").textContent=h.length>1?"Обнаружено несколько устройств. Выберите адрес роутера":"Обнаружен роутер: "+h[0];
  if(h.length===1)return check();
- if(h.length>1)for(const x of h){const b=document.createElement("button");b.textContent=x;b.onclick=()=>{$("host").value=x};$("hosts").append(b)}}
-const WAY="Программа проверит совместимость модели и подберёт файл прошивки. Файл загружается вручную в веб-интерфейсе роутера. После перезагрузки роутера программа перейдёт к установке VPN";
-const steps=["s-lost","s-ways","s-any","s-upgrade","s-temp","s-new","s-home","s-vpn","s-manage"];
-async function check(){lock(true);$("found").className="";$("found").textContent="Выполняется проверка";const r=await api("check");lock(false);
+ for(const x of h){const b=document.createElement("button");b.textContent=x;b.onclick=()=>{$("host").value=x;check()};$("hosts").append(b)}}
+const WAY="Программа проверит совместимость модели и подберёт файл прошивки. Файл загружается в веб-интерфейсе роутера. После перезагрузки программа продолжит установку";
+const steps=["s-lost","s-ways","s-any","s-upgrade","s-temp","s-home","s-vpn","s-manage"];
+async function check(){lock(true);$("found").className="";$("found").textContent="Выполняется проверка";show("s-help",false);const r=await api("check");lock(false);
  const ways=!$("s-ways").hidden;for(const s of steps)show(s,false);
- if(r.error){show("s-ways",ways);$("found").className="bad";$("found").textContent=r.error;return}
- const d=r.data;
+ if(r.error){show("s-ways",ways);$("found").className="bad";$("found").textContent=r.error;help("router",check);return}
+ const d=r.data;router=d.router||null;
  if(d.kind==="password"||d.kind==="unknown"){show("ask",true);$("password").focus();$("found").textContent="Требуется пароль роутера. Введите его и нажмите «Проверить роутер»";
   if(d.kind==="unknown"){$("ways-text").textContent="Для определения прошивки требуется пароль. Если на роутере не установлена OpenWrt, доступны два способа";$("way-text").textContent=WAY;show("s-ways",true)}return}
  if(d.kind==="stock"){show("ask",false);$("found").textContent="Обнаружен роутер"+(d.brand?" "+d.brand:"");
   $("ways-text").textContent="OpenWrt не установлена. Доступны два способа";$("way-text").textContent=WAY;show("s-ways",true);return}
  const i=d.router;
  $("found").className="good";$("found").textContent=(i.model||i.board||"Роутер")+", OpenWrt "+i.openwrt;
- if(i.temporary){show("s-temp",d.flash);if(!d.flash){$("found").textContent+=". Запущена временная система. Установите постоянную прошивку OpenWrt по инструкции для вашей модели"}return}
- show(d.flash?"s-home":"s-new",!i.installed&&!$("password").value);$("vpn-title").textContent=i.installed?"Повторная установка или замена ссылки":"2. Установка DazeVPN";if(i.installed)$("found").textContent+=", DazeVPN установлен";show("s-vpn",true);show("s-manage",i.installed);
- if(d.latest&&!d.flash){if(parseFloat(i.openwrt)<25.12)$("found").textContent+=". Поддерживается OpenWrt 25.12 или новее, работа на этой версии не гарантируется"}
- else if(d.latest){$("upgrade-text").textContent="Установлена версия "+i.openwrt+", доступна "+d.latest+". "+(parseFloat(i.openwrt)>=25.12?"Для работы DazeVPN обновление не требуется":"Поддерживается OpenWrt 25.12 или новее, работа на этой версии не гарантируется");show("s-upgrade",true)}}
+ if(i.temporary){show("s-temp",true);return}
+ show("s-home",!i.installed&&!$("password").value);$("vpn-title").textContent=i.installed?"Повторная установка или замена ссылки":"2. Установка DazeVPN";if(i.installed)$("found").textContent+=", DazeVPN установлен";show("s-vpn",true);show("s-manage",i.installed);
+ if(d.latest){$("upgrade-text").textContent="Установлена версия "+i.openwrt+", доступна "+d.latest+". "+(parseFloat(i.openwrt)>=25.12?"Для работы DazeVPN обновление не требуется":"Поддерживается OpenWrt 25.12 или новее, работа на этой версии не гарантируется");show("s-upgrade",true)}}
 const openManual=()=>window.open("/"+key+"/manual","_blank","noopener");
-$("rescue").onclick=$("lost-manual").onclick=$("new-manual").onclick=openManual;
+$("rescue").onclick=$("lost-manual").onclick=$("help-manual").onclick=openManual;
+$("help-retry").onclick=()=>{show("s-help",false);if(retry)retry()};$("help-model").onclick=openAny;$("help-find").onclick=find;
+$("help-web").onclick=()=>window.open("http://"+$("host").value.trim().replace(/^https?:\/\//,""),"_blank","noopener");
+$("stop").onclick=()=>{waiting=false};
 $("manual").onclick=async()=>{const r=await api("manual");$("manual-path").textContent=r.error||"Сохранено: "+r.data.path;$("manual-path").className=r.error?"bad":"good"};
 $("ready").onchange=()=>{const on=$("ready").checked;show("s-find",on);if(on)find();else for(const s of steps)show(s,false)};
 // После записи прошивки адрес и пароль меняются: ищем, пока роутер не ответит, и продолжаем с нужного шага
-async function waitBack(first,fits=()=>true){for(const s of steps)show(s,false);show("s-lost",false);show("s-log",true);$("log").textContent="";lock(true);$("password").value="";
+async function waitBack(first,fits=()=>true){waiting=true;show("stop",true);show("s-help",false);for(const s of steps)show(s,false);show("s-lost",false);show("s-log",true);$("log").textContent="";lock(true);$("password").value="";
  const end=Date.now()+(first+10*60)*1000;let at=Date.now()+first*1000;
- while(Date.now()<end){result("Ожидание подключения роутера. Не отключайте питание. Прошло "+Math.floor((Date.now()-end+(first+600)*1000)/60000)+" мин","");
-  if(Date.now()>at){try{for(const h of (await api("find")).data.hosts){const c=await api("check",{host:h});
-   if(!c.error&&["openwrt","password"].includes(c.data.kind)&&fits(c.data)){$("host").value=h;lock(false);result("Роутер подключён","good");await check();$("s-find").scrollIntoView();return true}}}catch{}}
+ while(waiting&&Date.now()<end){result("Ожидание подключения роутера. Не отключайте питание. Прошло "+Math.floor((Date.now()-end+(first+600)*1000)/60000)+" мин","");
+  if(Date.now()>at){try{for(const h of (await api("find")).data.hosts||[]){const c=await api("check",{host:h});
+   if(!c.error&&["openwrt","password"].includes(c.data.kind)&&fits(c.data)){$("host").value=h;waiting=false;show("stop",false);lock(false);result("Роутер подключён","good");await check();$("s-find").scrollIntoView();return true}}}catch{}}
   await pause(5000)}
- lock(false);result("Роутер не отвечает","bad");show("s-lost",true);$("s-lost").scrollIntoView();return false}
+ const stopped=!waiting;waiting=false;show("stop",false);fail(stopped?"Ожидание остановлено":"Роутер не отвечает","router",()=>waitBack(0,fits));show("s-lost",true);$("s-lost").scrollIntoView();return false}
 document.querySelectorAll("[data-wait]").forEach(b=>b.onclick=()=>waitBack(b.closest("#s-lost")?0:60));
-$("way-keep").onclick=()=>window.open("https://dazevpn.com/setup#router-wg","_blank","noopener");
-$("way-openwrt").onclick=()=>{show("s-any",true);$("query").focus()};
+$("way-keep").onclick=$("any-keep").onclick=$("help-vpn").onclick=()=>window.open("https://dazevpn.com/setup#router-wg","_blank","noopener");
+$("way-openwrt").onclick=()=>{openAny();$("query").focus()};
 $("again").onclick=find;$("host").oninput=()=>{show("ask",false);$("password").value=""};
 $("keep").onclick=()=>show("s-upgrade",false);
-$("search").onclick=async()=>{const box=$("devices");box.textContent="Выполняется поиск";show("howto",false);const r=await api("search",{query:$("query").value});box.textContent="";
- if(r.error){box.className="bad";box.textContent=r.error;return}box.className="";
- if(!r.data.devices.length){box.textContent="Модель не найдена в списке устройств OpenWrt. Проверьте название или используйте заводскую прошивку";return}
+const link=(text,href)=>{const l=document.createElement("a");l.textContent=text;l.href=href;l.target="_blank";l.rel="noopener";l.style.cssText="color:inherit;margin:0 12px 0 4px";return l};
+const button=(text,f)=>{const b=document.createElement("button");b.textContent=text;b.onclick=f;return b};
+$("search").onclick=async()=>{const box=$("devices");box.className="";box.textContent="Выполняется поиск";show("howto",false);const r=await api("search",{query:$("query").value});box.textContent="";
+ if(r.error){box.className="bad";box.textContent=r.error;return}
+ if(!r.data.devices.length){box.textContent="Модель не найдена. Введите только номер модели без названия производителя или воспользуйтесь ссылками ниже";return}
  show("howto",r.data.devices.some(d=>d.fit!=="no"));
- for(const d of r.data.devices){const p=document.createElement("p"),n=document.createElement("b"),b=document.createElement("button"),l=document.createElement("a");
-  n.textContent=d.name;b.textContent="Скачать файл";l.textContent="Страница модели";l.href=d.page;l.target="_blank";l.rel="noopener";l.style.cssText="color:inherit;margin-left:4px";
-  b.onclick=async()=>{const x=await api("fetch",{id:d.id,target:d.target});if(x.error){show("s-log",true);result(x.error,"bad");return}await follow()};
-  const f=document.createElement("span");f.textContent=d.why;f.className=d.fit==="no"?"bad":d.fit==="yes"?"good":"";p.append(n,document.createElement("br"),f,document.createElement("br"));if(d.fit!=="no")p.append(b);p.append(l);box.append(p)}};
+ // Роутер уже на OpenWrt – нужен файл обновления, на заводской прошивке – файл первой установки
+ const kind=router&&router.openwrt?"sysupgrade":"factory";
+ for(const d of r.data.devices){const p=document.createElement("p"),n=document.createElement("b"),f=document.createElement("span"),br=()=>document.createElement("br"),id={id:d.id,target:d.target};
+  const get=async()=>{const x=await api("fetch",{...id,kind});if(x.error)return fail(x.error,"model",get);await follow("model",get)};
+  const write=async()=>{if(!confirm("Записать OpenWrt для модели «"+d.name+"»? Файл другой модели приведёт к неисправности роутера. Сверьте модель и ревизию с наклейкой"))return;
+   const x=await api("firmware-write",{...id,agree:true});if(x.error)return fail(x.error,"model",write);if(await follow("model",write))await waitBack(60,permanent)};
+  n.textContent=d.name;f.textContent=d.why;f.className=d.fit==="no"?"bad":d.fit==="yes"?"good":"";p.append(n,br(),f,br());
+  if(d.fit!=="no"){if(router&&router.temporary)p.append(button("Записать на роутер",write));p.append(button("Скачать файл",get))}
+  p.append(link("Страница модели",d.page),link("Все файлы",d.files));box.append(p)}};
+$("query").onkeydown=e=>{if(e.key==="Enter")$("search").click()};
+const permanent=d=>!d.router||!d.router.temporary;
 $("check").onclick=check;
-document.querySelectorAll("[data-act]").forEach(b=>b.onclick=async()=>{const act=b.dataset.act,name=b.dataset.name||"";let agree=false;
+document.querySelectorAll("[data-act]").forEach(b=>b.onclick=async()=>{const act=b.dataset.act,name=b.dataset.name||"",again=()=>b.onclick();let agree=false;
+ const kind=act==="install"||act==="command"?"vpn":"";
  if(act==="install")agree=$("agree-vpn").checked;else if(act==="upgrade")agree=$("agree-upgrade").checked;else if(act==="firmware-write")agree=$("agree-write").checked;else agree=name!=="remove"||confirm("Удалить DazeVPN и восстановить прежние настройки?");
- const r=await api(act,{name,agree,link:$("link").value.trim()});if(r.error){show("s-log",true);$("log").textContent="";result(r.error,"bad");return}
- const ok=await follow();if(act==="install"&&ok)show("s-manage",true);if(act==="command"&&name==="remove"&&ok)show("s-manage",false);
+ const r=await api(act,{name,agree,link:$("link").value.trim()});if(r.error){$("log").textContent="";fail(r.error,r.help||kind,again);return}
+ const ok=await follow(kind,again);if(act==="install"&&ok)show("s-manage",true);if(act==="command"&&name==="remove"&&ok)show("s-manage",false);
  if(act==="upgrade"&&ok){const p=$("password").value;await waitBack(60);if(p&&!$("ask").hidden){$("password").value=p;await check()}}
- if(act==="firmware-write"&&ok)await waitBack(60,d=>!d.router||!d.router.temporary)});
-$("setup").onclick=async()=>{const home={Password:$("h-pass").value,WifiName:$("h-wifi").value,WifiPassword:$("h-wpass").value,PppoeUser:$("h-user").value,PppoePassword:$("h-secret").value};
- const r=await api("setup",{home});if(r.error){show("s-log",true);result(r.error,"bad");return}if(await follow()){$("password").value=home.Password;show("s-home",false)}};
+ if(act==="firmware-write"&&ok)await waitBack(60,permanent)});
+$("setup").onclick=async()=>{const again=()=>$("setup").onclick(),home={Password:$("h-pass").value,WifiName:$("h-wifi").value,WifiPassword:$("h-wpass").value,PppoeUser:$("h-user").value,PppoePassword:$("h-secret").value};
+ const r=await api("setup",{home});if(r.error){fail(r.error,"",again);return}if(await follow("",again)){$("password").value=home.Password;show("s-home",false)}};
+window.addEventListener("unhandledrejection",()=>fail("Внутренняя ошибка программы. Повторите действие или продолжите по инструкции","",find));
 </script></body></html>

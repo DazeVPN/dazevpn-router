@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 )
@@ -36,11 +35,3 @@ func fits(id string) Fit {
 	}
 	return Fit{"yes", "Объём памяти соответствует требованиям"}
 }
-
-// flash = "1" только в сборке для проверки на своём роутере. Людям запись прошивки, обновление OpenWrt
-// и настройку Wi-Fi не даём, пока они не проверены на живом роутере
-var flash = ""
-
-var errUntested = errors.New("Операция выполняется вручную по инструкции")
-
-var untested = map[string]bool{"firmware-write": true, "upgrade": true, "setup": true}

@@ -46,8 +46,23 @@ try:
         found = page.inner_text("#found")
         # У проверочной машины вместо роутера шлюз без страницы: программа должна честно сказать, что роутера нет
         ok("поиск завершается понятным ответом", found.startswith(("Роутер не обнаружен", "Обнаружен")), found)
+        # Ни одна ошибка не должна оставлять человека без следующего шага
+        free = "[...document.querySelectorAll('button')].filter(b => b.offsetParent).every(b => !b.disabled)"
+        ways = lambda: page.locator("#s-help").is_visible() and page.locator("#help-manual").is_visible() and page.evaluate(free)
+        page.fill("#host", "192.168.254.254"); page.click("#check")
+        page.wait_for_function("document.querySelector('#found').className === 'bad'", timeout=60000)
+        ok("роутер не отвечает: есть следующий шаг", ways() and page.locator("#help-retry").is_visible(), page.inner_text("#found"))
+        page.click("#help-model")
+        ok("ручной подбор прошивки открывается", page.locator("#s-any").is_visible() and page.locator("#any-keep").is_visible())
+        page.fill("#query", "нет такой модели 000"); page.click("#search")
+        page.wait_for_function("/не найдена/.test(document.querySelector('#devices').textContent)", timeout=60000)
+        ok("модель не найдена: есть ссылки и другой способ", page.locator("#s-any a[href*='firmware-selector']").is_visible() and page.evaluate(free))
+        ok("программа продолжает работать", app.poll() is None)
+        app.kill(); app.wait()
+        page.click("#help-find")
+        page.wait_for_function("/не отвечает/.test(document.querySelector('#found').textContent)", timeout=60000)
+        ok("программа закрыта: окно подсказывает, что делать", ways(), page.inner_text("#found"))
         ok("ошибок на странице нет", not errors, str(errors))
-    ok("программа продолжает работать", app.poll() is None)
 finally:
     app.kill()
 sys.exit(bool(failed))

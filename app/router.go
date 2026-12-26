@@ -46,7 +46,7 @@ func dial(host, password string) (*Router, error) {
 			}
 			return a, nil
 		})}}
-	c, err := ssh.Dial("tcp", net.JoinHostPort(host, port), cfg)
+	c, err := connect(net.JoinHostPort(host, port), cfg)
 	if err != nil {
 		if strings.Contains(err.Error(), "unable to authenticate") {
 			return nil, errPassword
@@ -54,6 +54,22 @@ func dial(host, password string) (*Router, error) {
 		return nil, errors.New("Роутер не отвечает. Проверьте адрес и подключение компьютера к роутеру")
 	}
 	return &Router{c, host}, nil
+}
+
+// connect ограничивает и приветствие SSH: роутер во время загрузки принимает соединение и молчит, ssh.Dial ждал бы бесконечно
+func connect(addr string, cfg *ssh.ClientConfig) (*ssh.Client, error) {
+	c, err := net.DialTimeout("tcp", addr, cfg.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	c.SetDeadline(time.Now().Add(2 * cfg.Timeout))
+	conn, chans, reqs, err := ssh.NewClientConn(c, addr, cfg)
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
+	c.SetDeadline(time.Time{})
+	return ssh.NewClient(conn, chans, reqs), nil
 }
 
 func (r *Router) Close() { r.c.Close() }
@@ -179,20 +195,35 @@ func (r *Router) command(name string, log io.Writer) error {
 	return err
 }
 
-// writeFirmware ставит постоянную OpenWrt поверх временной на любой модели. Проверок три: плата, сумма файла, проверка самой OpenWrt
-func (r *Router) writeFirmware(dir string, log io.Writer) error {
+// writeFirmware ставит постоянную OpenWrt поверх временной на любой модели. Проверок три: плата, сумма файла, проверка самой
+// OpenWrt. Если плата не нашлась в списке, человек выбирает модель сам (id), и решает проверка OpenWrt
+func (r *Router) writeFirmware(id, target, dir string, log io.Writer) error {
 	i := r.info()
-	if i.Board == "" || i.OpenWrt == "" {
-		return errors.New("OpenWrt не сообщила модель роутера. Ничего не записано")
+	if i.OpenWrt == "" {
+		return manualErr("Официальная OpenWrt на роутере не обнаружена. Ничего не записано. Подберите прошивку вручную")
 	}
 	if !i.Temporary {
 		return errors.New("На роутере уже установлена постоянная прошивка OpenWrt. Ничего не записано")
 	}
-	im, image, err := permanent(i, dir, log)
+	var im owImage
+	var image []byte
+	var err error
+	if id == "" {
+		im, image, err = permanent(i, dir, log)
+	} else {
+		if target != i.Target {
+			return manualErr("Выбранная модель построена на другой платформе. Ничего не записано. Проверьте модель и ревизию на наклейке")
+		}
+		var base string
+		if _, im, base, err = chosen(id, target, "sysupgrade"); err == nil {
+			fmt.Fprintln(log, "Загрузка OpenWrt с openwrt.org")
+			image, err = checked(base+im.Name, im.Sha256)
+		}
+	}
 	if err != nil {
 		return err
 	}
-	if err := r.checkImage(image, im.Sha256, log); err != nil {
+	if err := r.checkImage(image, im.Sha256, id != "", log); err != nil {
 		return err
 	}
 	fmt.Fprintln(log, "Запись прошивки, около 3 минут. Не отключайте питание роутера")
@@ -201,7 +232,7 @@ func (r *Router) writeFirmware(dir string, log io.Writer) error {
 }
 
 // checkImage кладёт файл в память роутера и просит саму OpenWrt его проверить. Постоянная память не меняется
-func (r *Router) checkImage(image []byte, sum string, log io.Writer) error {
+func (r *Router) checkImage(image []byte, sum string, byHand bool, log io.Writer) error {
 	fmt.Fprintln(log, "Передача прошивки на роутер")
 	if err := r.put("/tmp/daze-firmware.bin", bytes.NewReader(image), "600"); err != nil {
 		return err
@@ -211,7 +242,12 @@ func (r *Router) checkImage(image []byte, sum string, log io.Writer) error {
 	}
 	var b bytes.Buffer
 	if code, err := r.run("sysupgrade -T /tmp/daze-firmware.bin", nil, &b, time.Minute); err != nil || code != 0 {
-		return errors.New("OpenWrt отклонила файл прошивки. Ничего не записано: " + strings.TrimSpace(b.String()))
+		fmt.Fprintln(log, strings.TrimSpace(b.String()))
+		return manualErr("OpenWrt отклонила файл прошивки. Ничего не записано. Проверьте модель и ревизию на наклейке и подберите прошивку вручную")
+	}
+	// Модель выбрал человек: без сведений о модели внутри файла OpenWrt не заметила бы ошибку
+	if byHand && strings.Contains(b.String(), "metadata not") {
+		return manualErr("Файл не содержит сведений о модели, проверить его автоматически нельзя. Ничего не записано. Скачайте файл и установите его в веб-интерфейсе роутера")
 	}
 	return nil
 }
@@ -254,4 +290,8 @@ if [ -n "$U" ]; then
 fi
 uci commit || exit 1
 echo "Пароль, Wi-Fi и интернет настроены"
-(sleep 1; wifi reload; ifup wan) >/dev/null 2>&1 &`
+wifi reload >/dev/null 2>&1
+[ -z "$U" ] || ifup wan >/dev/null 2>&1
+n=0; while [ $n -lt 45 ] && ! ifstatus wan 2>/dev/null | grep -q '"up": true'; do sleep 1; n=$((n + 1)); done
+[ $n -lt 45 ] || echo "Подключение к интернету не установлено. Проверьте кабель и данные провайдера"
+exit 0`

@@ -21,6 +21,12 @@ import (
 // своих сборок и своих списков нет. Меняется в тестах
 var owBase = "https://downloads.openwrt.org"
 
+func init() {
+	if s := os.Getenv("DAZE_LAB_SITE"); os.Getenv("DAZE_LAB") == "1" && s != "" {
+		owBase = s // виртуальный роутер, см. .github/tests/flash.py
+	}
+}
+
 var (
 	versionRe = regexp.MustCompile(`^[0-9]{2}\.[0-9]{2}\.[0-9]{1,2}$`)
 	targetRe  = regexp.MustCompile(`^[a-z0-9_]+/[a-z0-9_]+$`)
@@ -151,6 +157,11 @@ func pick(p owProfile, kind string) (owImage, error) {
 	return hit[0], nil
 }
 
+// allFiles – официальный выбор прошивок OpenWrt: все файлы модели с пояснениями
+func allFiles(ver string, d Device) string {
+	return "https://firmware-selector.openwrt.org/?" + url.Values{"version": {ver}, "target": {d.Target}, "id": {d.ID}}.Encode()
+}
+
 // devicePage – поиск модели в вики OpenWrt, тот же адрес даёт официальный выбор прошивок
 func devicePage(d Device) string {
 	return "https://openwrt.org/start?do=search&id=toh&q=" + url.QueryEscape(d.Name+" @toh")
@@ -167,44 +178,55 @@ func downloads() string {
 
 func isDir(p string) bool { s, err := os.Stat(p); return err == nil && s.IsDir() }
 
-// fetchFactory скачивает файл первой установки. Записывает его человек сам через страницу роутера:
-// у каждой заводской прошивки это устроено по-своему
-func fetchFactory(id, target, dir, cache string, log io.Writer) error {
+// chosen – файл модели, которую человек выбрал сам
+func chosen(id, target, kind string) (p owProfile, im owImage, base string, err error) {
 	if !idRe.MatchString(id) {
-		return errors.New("Неизвестная модель")
+		return p, im, "", manualErr("Неизвестная модель. Выберите модель из списка")
+	}
+	ver, err := stable()
+	if err != nil {
+		return
+	}
+	list, err := profiles(ver, target)
+	if err != nil {
+		return
+	}
+	p, ok := list[id]
+	if !ok {
+		return p, im, "", manualErr("Модель отсутствует в списке устройств OpenWrt. Уточните название")
+	}
+	if im, err = pick(p, kind); err != nil {
+		err = manualErr("Для этой модели не определён единый файл. Выберите файл по ссылке «Все файлы», порядок установки приведён по ссылке «Страница модели»")
+	}
+	return p, im, targetURL(ver, target), err
+}
+
+// fetchImage скачивает файл, который человек загружает сам через страницу роутера: factory – поверх заводской прошивки,
+// sysupgrade – поверх уже запущенной OpenWrt
+func fetchImage(id, target, kind, dir, cache string, log io.Writer) error {
+	if kind != "sysupgrade" {
+		kind = "factory"
 	}
 	f := fits(id)
 	if f.State == "no" {
 		return errors.New(f.Why + ". Используйте заводскую прошивку, если она поддерживает WireGuard или AmneziaWG")
 	}
 	fmt.Fprintln(log, f.Why)
-	ver, err := stable()
+	p, im, base, err := chosen(id, target, kind)
 	if err != nil {
 		return err
 	}
-	list, err := profiles(ver, target)
+	fmt.Fprintln(log, "Загрузка OpenWrt с openwrt.org")
+	data, err := checked(base+im.Name, im.Sha256)
 	if err != nil {
 		return err
 	}
-	p, ok := list[id]
-	if !ok {
-		return errors.New("Модель отсутствует в списке устройств OpenWrt")
+	if kind == "factory" && keepPermanent(p, base, cache) != nil {
+		fmt.Fprintln(log, "Файл постоянной прошивки будет загружен позже") // не помеха: на следующем шаге есть повторная загрузка
 	}
-	im, err := pick(p, "factory")
-	if err != nil {
-		return errors.New("Для этой модели не определён единый файл установки через веб-интерфейс. Порядок установки приведён по ссылке «Страница модели»")
-	}
-	fmt.Fprintln(log, "Загрузка OpenWrt", ver, "с openwrt.org")
-	data, err := checked(targetURL(ver, target)+im.Name, im.Sha256)
+	path, err := saveFile(im.Name, data, dir, cache, os.TempDir())
 	if err != nil {
 		return err
-	}
-	if err = keepPermanent(p, targetURL(ver, target), cache); err != nil {
-		return err
-	}
-	path := filepath.Join(dir, im.Name)
-	if err = os.WriteFile(path, data, 0o644); err != nil {
-		return errors.New("Не удалось сохранить файл")
 	}
 	fmt.Fprintln(log, "Файл проверен и сохранён:", path)
 	fmt.Fprintln(log, "На роутере ничего не изменено")
@@ -240,7 +262,7 @@ func forBoard(list map[string]owProfile, board string) (im owImage, err error) {
 		}
 	}
 	if count != 1 || im.Name == "" {
-		return owImage{}, errors.New("Не определён файл прошивки для платы " + board + ". Ничего не изменено")
+		return owImage{}, manualErr("Не удалось автоматически подобрать прошивку для платы " + board + ". Ничего не изменено. Найдите модель вручную")
 	}
 	return im, nil
 }
@@ -302,7 +324,7 @@ func permanent(i Info, dir string, log io.Writer) (owImage, []byte, error) {
 func (r *Router) upgrade(dir string, log io.Writer) error {
 	i := r.info()
 	if i.OpenWrt == "" || i.Board == "" {
-		return errors.New("На роутере установлена неофициальная сборка OpenWrt. Ничего не изменено")
+		return manualErr("На роутере установлена неофициальная сборка OpenWrt. Ничего не изменено. Подберите официальную прошивку вручную")
 	}
 	if i.Temporary {
 		return errors.New("Запущена временная система OpenWrt. Ничего не изменено")
@@ -315,7 +337,7 @@ func (r *Router) upgrade(dir string, log io.Writer) error {
 		return errors.New("Установлена актуальная версия. Ничего не изменено")
 	}
 	if number(i.OpenWrt) < number("23.05.0") {
-		return errors.New("Версия " + i.OpenWrt + " не поддерживает обновление с сохранением настроек. Выполните обновление по инструкции OpenWrt. Ничего не изменено")
+		return manualErr("Версия " + i.OpenWrt + " не поддерживает обновление с сохранением настроек. Ничего не изменено. Скачайте прошивку и установите её в веб-интерфейсе роутера без сохранения настроек")
 	}
 	list, err := profiles(ver, i.Target)
 	if err != nil {
@@ -339,7 +361,7 @@ func (r *Router) upgrade(dir string, log io.Writer) error {
 		return errors.New("Не удалось сохранить копию настроек на компьютер. Ничего не изменено")
 	}
 	fmt.Fprintln(log, "Копия настроек сохранена на компьютере:", path)
-	if err = r.checkImage(image, im.Sha256, log); err != nil {
+	if err = r.checkImage(image, im.Sha256, false, log); err != nil {
 		return err
 	}
 	if i.Installed {

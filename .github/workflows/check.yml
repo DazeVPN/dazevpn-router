@@ -54,3 +54,18 @@ jobs:
       - name: Полная установка, версия для Intel
         if: matrix.os == 'macos-15'
         run: python -X utf8 .github/tests/install.py programs/DazeVPN-Router arch -x86_64
+  flash:
+    strategy: {fail-fast: false, matrix: {part: [temporary, upgrade]}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@v5
+        with: {go-version: 1.27.5, cache: false}
+      - run: cd app && GOOS=linux sh build.sh "$(go env GOROOT)" ../program
+      - run: |
+          sudo apt-get update -q >/dev/null; sudo apt-get install -y -q --no-install-recommends qemu-system-x86 seabios sshpass >/dev/null
+          sudo chmod 666 /dev/kvm; pip install -q playwright
+      - name: Запись OpenWrt на виртуальный роутер
+        run: python -X utf8 .github/tests/flash.py ./program ${{ matrix.part }}
