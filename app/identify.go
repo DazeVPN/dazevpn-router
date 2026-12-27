@@ -149,10 +149,11 @@ func (f *first) identify(quick bool) (string, []Device, error) {
 		return "", nil, errHost
 	}
 	ver, list, err := overview()
-	if err != nil {
-		return "", nil, err
+	found := f.identifyIn(list, quick)
+	if err != nil && len(f.stock.Models) > 0 {
+		err = nil // список OpenWrt недоступен, но возможности заводской прошивки уже известны
 	}
-	return ver, f.identifyIn(list, quick), nil
+	return ver, found, err
 }
 
 // identifyIn: quick – только то, что роутер сообщает без пароля, без открытия браузера
@@ -162,7 +163,8 @@ func (f *first) identifyIn(list []overviewItem, quick bool) []Device {
 		address += ":" + f.port
 	}
 	text := upnp(f.host) + "\n" + readURL(address+"/")
-	if found := match(list, text); len(found) > 0 || quick {
+	found := f.look(list, text)
+	if len(found) > 0 || len(f.stock.Models) > 0 || quick {
 		return found
 	}
 	b, err := launch(true)
@@ -179,7 +181,7 @@ func (f *first) identifyIn(list []overviewItem, quick bool) []Device {
 		if b.page("scan", nil, &s) != nil || !s.Ready {
 			continue
 		}
-		if found := match(list, text+"\n"+s.Title+"\n"+s.Text); len(found) > 0 {
+		if found := f.look(list, text+"\n"+s.Title+"\n"+s.Text); len(found) > 0 || len(f.stock.Models) > 0 {
 			return found
 		}
 		if s.Passwords > 0 {

@@ -39,7 +39,7 @@ section{scroll-margin-top:84px}#howto{margin-top:16px}</style></head><body>
 <h1 id="title">Установка на роутер</h1><p>Введённые пароли используются только для подключения к роутеру и не передаются на серверы DazeVPN</p>
 
 <section id="s-before"><h2>Подготовка</h2>
-<div class="warn"><b>Во время установки подключение к интернету может прерываться</b><br>Если на роутере нет OpenWrt, программа установит её сама, когда модель это допускает. Для остальных моделей подберёт файл и покажет порядок установки</div>
+<div class="warn"><b>Во время установки подключение к интернету может прерываться</b><br>Программа определит, поддерживает ли роутер WireGuard, AmneziaWG или VLESS и установлен ли OpenWrt. Если нет, проверит, можно ли установить OpenWrt, и предложит установить</div>
 <ol style="margin-top:16px"><li><b>Подготовьте резервное подключение</b><br>Проверьте работу мобильного интернета на телефоне</li>
 <li><b>Подключите компьютер к порту LAN роутера</b><br>После установки OpenWrt сеть Wi-Fi по умолчанию отключена</li>
 <li><b>Подготовьте данные для подключения к провайдеру</b><br>Логин и пароль указаны в договоре или в настройках роутера</li>
@@ -56,7 +56,7 @@ section{scroll-margin-top:84px}#howto{margin-top:16px}</style></head><body>
 
 <section id="s-ways" hidden><h2>2. Способ установки</h2>
 <p id="ways-text"></p>
-<ol><li><b>Установить OpenWrt</b><br><span id="way-text"></span><br><button class="main" id="way-openwrt">Установить OpenWrt</button></li><li><b>Использовать заводскую прошивку</b><br>Доступно, если роутер поддерживает WireGuard или AmneziaWG. Файл конфигурации из бота загружается в настройки роутера. Список моделей и порядок настройки приведены на сайте<br><button id="way-keep">Открыть инструкцию</button></li></ol></section>
+<ol id="ways"><li id="w-stock"><b id="stock-head"></b><br><span id="stock-text"></span><br><button id="way-keep">Открыть инструкцию</button></li><li id="w-openwrt"><b>Установить OpenWrt</b><br><span id="way-text"></span><br><button id="way-openwrt">Установить OpenWrt</button></li></ol></section>
 
 <section id="s-any" hidden><h2>Подбор прошивки OpenWrt</h2>
 <p id="model-text">Модель определяется автоматически. Объём памяти проверяется по списку OpenWrt</p>
@@ -103,7 +103,7 @@ section{scroll-margin-top:84px}#howto{margin-top:16px}</style></head><body>
 <button data-act="command" data-name="status">Состояние</button><button data-act="command" data-name="update">Обновить</button><button data-act="command" data-name="off">Выключить VPN</button><button data-act="command" data-name="on">Включить VPN</button><button data-act="command" data-name="remove">Удалить DazeVPN</button></section>
 
 <section id="s-vpn" hidden><h2 id="vpn-title">2. Установка DazeVPN</h2>
-<p>Чтобы получить ссылку, нажмите в карточке профиля <b>«В чат»</b>, затем <b>«Автоустановка»</b>. Ссылка общая для <b>VLESS</b>, <b>WireGuard</b> и <b>AmneziaWG</b>: устанавливается подключение, выбранное в карточке профиля</p>
+<p>Чтобы получить ссылку, нажмите в карточке профиля <b>«В чат»</b>, затем в сообщении бота <b>«Настроить автоматически»</b> и выберите компьютер. Ссылка общая для <b>VLESS</b>, <b>WireGuard</b> и <b>AmneziaWG</b>: устанавливается подключение, выбранное в карточке профиля</p>
 <label>Ссылка DazeVPN<input id="link" autocomplete="off" placeholder="https://sub.dazevpn.com/api/happ/router/…"></label>
 <label class="agree"><input type="checkbox" id="agree-vpn"><span>Подтверждаю установку DazeVPN. Подключение к интернету может прерываться на несколько минут. При ошибке прежние настройки восстанавливаются автоматически</span></label>
 <button class="main" data-act="install">Установить</button></section>
@@ -142,9 +142,9 @@ function fail(t,kind,again){show("s-log",true);result(t,"bad");help(kind,again)}
 function openAny(){show("s-any",true);if(!$("query").value&&router&&router.model)$("query").value=router.model;$("s-any").scrollIntoView()}
 // Модель заводского роутера: сначала то, что он сообщает без пароля, затем его страницы. Не определилась – поиск вручную
 let known=null,asking=0,wanted=false;
-const foundText=list=>list.length===1?"Определена модель: "+list[0].name:list.length?"Модель определена, но подходит несколько вариантов. Выберите вариант с ревизией, указанной в веб-интерфейсе или на корпусе роутера":$("password").value?"Роутер не сообщил модель. Введите её название: оно указано в веб-интерфейсе или на корпусе роутера":"Для определения модели требуется пароль роутера. Введите его выше и нажмите «Проверить роутер» или найдите модель по названию";
-async function identify(quick){const n=++asking,r=await api("identify",{quick});if(n!==asking)return false;known=r.error?[]:r.data.devices;return true}
-async function openModel(){openAny();if(!known||!known.length){$("devices").className="";$("devices").textContent="";$("model-text").textContent="Выполняется определение модели. Это занимает до минуты";lock(true);const on=await identify(false);lock(false);if(!on)return}
+const foundText=list=>!list?"":list.length===1?"Определена модель: "+list[0].name:list.length?"Модель определена, но подходит несколько вариантов. Выберите вариант с ревизией, указанной в веб-интерфейсе или на корпусе роутера":$("password").value?"Роутер не сообщил модель. Введите её название: оно указано в веб-интерфейсе или на корпусе роутера":"Для определения модели требуется пароль роутера. Введите его выше и нажмите «Проверить роутер» или найдите модель по названию";
+async function identify(quick){const n=++asking,r=await api("identify",{quick});if(n!==asking)return false;known=r.error?[]:r.data.devices;stock=r.error?null:r.data.stock;return true}
+async function openModel(){openAny();if(!deep&&(!known||!known.length)){$("devices").className="";$("devices").textContent="";$("model-text").textContent="Выполняется определение модели. Это занимает до минуты";lock(true);const on=await identify(false);lock(false);if(!on)return;deep=!!$("password").value}
  $("model-text").textContent=foundText(known);if(known.length){wanted=false;devices(known)}else if(!$("password").value){wanted=true;show("ask",true);$("password").focus()}else{wanted=false;$("query").focus()}}
 async function follow(kind,again,stoppable){show("s-log",true);result("Выполняется","");lock(true);$("s-log").scrollIntoView({block:"nearest"});
  for(let lost=0;;){let p;try{p=await(await fetch("/api/progress",{headers:{"X-Daze-Key":key}})).json();lost=0}catch{if(++lost<8){await pause(1000);continue}fail(CLOSED,"",()=>follow(kind,again,stoppable));return false}
@@ -158,17 +158,30 @@ async function find(){lock(true);show("ask",false);show("s-help",false);$("passw
  $("found").textContent=h.length>1?"Обнаружено несколько устройств. Выберите адрес роутера":"Обнаружен роутер: "+h[0];
  if(h.length===1)return check();
  for(const x of h){const b=document.createElement("button");b.textContent=x;b.onclick=()=>{$("host").value=x;check()};$("hosts").append(b)}}
-const WAY="Программа проверит совместимость модели и установит OpenWrt. Если автоматический способ для модели не предусмотрен, подберёт файл и покажет порядок установки. После перезагрузки роутера установка продолжится";
+// Два способа по фактам о модели: сначала заводская прошивка, если в ней есть VPN, иначе OpenWrt
+let stock=null,deep=false,wayPage="router-wg";
+const PAGES={WireGuard:"router-wg",AmneziaWG:"router-awg",VLESS:"router-vless"};
+function showWays(){const s=stock||{models:[],protocols:[]},has=s.protocols.length>0,no=!has&&s.models.length>0,list=s.protocols.join(", "),k=known||[];
+ const auto=k.some(d=>d.fit!=="no"&&(d.ways||[]).length),bad=k.length>0&&k.every(d=>d.fit==="no");
+ wayPage=PAGES[s.protocols[0]]||"router-wg";
+ $("ways-text").textContent=has&&s.exact?"Роутер поддерживает "+list+" без замены прошивки":has?"Поддержка "+list+" зависит от ревизии роутера":bad&&no?"VPN на этот роутер установить нельзя: заводская прошивка его не поддерживает, а для OpenWrt не хватает памяти":no?"Заводская прошивка не поддерживает WireGuard, AmneziaWG и VLESS. Требуется OpenWrt":bad?"OpenWrt установить нельзя: не хватает памяти. VPN доступен, только если его поддерживает заводская прошивка":"OpenWrt не установлена. Доступны два способа";
+ $("stock-head").textContent=has?"Настроить VPN на заводской прошивке":"Использовать заводскую прошивку";
+ $("stock-text").textContent=has&&s.exact?"Менять прошивку не требуется. Если раздела "+s.protocols[0]+" в меню роутера нет, обновите заводскую прошивку. Порядок настройки приведён в инструкции":has?"Поддерживают: "+s.models.join(", ")+". Сверьте ревизию с наклейкой роутера. Порядок настройки приведён в инструкции":"Точных сведений о модели нет. Если в меню роутера есть раздел WireGuard или AmneziaWG, загрузите в него файл конфигурации из бота";
+ $("way-text").textContent=bad?"Для этой модели недоступно: не хватает памяти":auto?"Программа заменит заводскую прошивку на OpenWrt. После перезагрузки роутера установка VPN продолжится":k.length?"Для этой модели программа подберёт файл прошивки и откроет инструкцию, прошивку Вы записываете самостоятельно. После перезагрузки роутера установка VPN продолжится":"Программа проверит, можно ли установить OpenWrt на эту модель. После перезагрузки роутера установка VPN продолжится";
+ show("w-stock",!no);show("w-openwrt",!bad);$("ways").prepend($(has?"w-stock":"w-openwrt"));$("way-keep").className=has?"main":"";$("way-openwrt").className=has?"":"main";show("s-ways",true)}
 const steps=["s-lost","s-ways","s-any","s-auto","s-upgrade","s-temp","s-home","s-vpn","s-manage","s-done"];
 async function check(){lock(true);$("found").className="";$("found").textContent="Выполняется проверка";show("s-help",false);const r=await api("check");lock(false);
  const ways=!$("s-ways").hidden;for(const s of steps)show(s,false);
  if(r.error){show("s-ways",ways);$("found").className="bad";$("found").textContent=r.error;help("router",check);return}
- const d=r.data;router=d.router||null;known=null;asking++;$("query").value="";$("devices").textContent="";show("howto",false);
+ const d=r.data;router=d.router||null;known=null;stock=null;deep=false;asking++;$("query").value="";$("devices").textContent="";show("howto",false);
  if(d.kind==="password"||d.kind==="unknown"){show("ask",true);$("password").focus();$("found").textContent="Требуется пароль роутера. Введите его и нажмите «Проверить роутер»";
-  if(d.kind==="unknown"){$("ways-text").textContent="Для определения прошивки требуется пароль. Если на роутере не установлена OpenWrt, доступны два способа";$("way-text").textContent=WAY;show("s-ways",true)}return}
+  if(d.kind==="unknown"){showWays();$("ways-text").textContent="Для определения прошивки требуется пароль. Если на роутере не установлена OpenWrt, доступны два способа"}return}
  if(d.kind==="stock"){show("ask",false);$("found").textContent="Обнаружен роутер"+(d.brand?" "+d.brand:"");
-  $("ways-text").textContent="OpenWrt не установлена. Доступны два способа";$("way-text").textContent=WAY;show("s-ways",true);
-  if(await identify(true)&&known.length)$("found").textContent="Обнаружен роутер "+(known.length===1?known[0].name:known[0].name+" или другой ревизии");
+  showWays();if(!await identify(true))return;
+  const named=()=>known.length||stock&&stock.models.length;
+  if(!named()){if(!$("password").value){show("ask",true);$("ways-text").textContent="Модель не определена. Введите пароль роутера и нажмите «Проверить роутер» или выберите способ"}
+   else if(!wanted){$("ways-text").textContent="Выполняется определение модели. Это занимает до минуты";lock(true);const on=await identify(false);lock(false);if(!on)return;deep=true;showWays()}}
+  if(named()){const names=known.length?known.map(d=>d.name):stock.models;$("found").textContent="Обнаружен роутер "+names[0]+(names.length>1?" или другой ревизии":"");showWays()}
   if(wanted&&$("password").value)openModel();return}
  const i=d.router;
  $("found").className="good";$("found").textContent=(i.model||i.board||"Роутер")+", OpenWrt "+i.openwrt;
@@ -194,7 +207,7 @@ async function waitBack(first,fits=()=>true){waiting=true;show("stop",true);show
   await pause(5000)}
  const stopped=!waiting;waiting=false;show("stop",false);fail(stopped?"Ожидание остановлено":"Роутер не отвечает","router",()=>waitBack(0,fits));show("s-lost",true);$("s-lost").scrollIntoView();return false}
 document.querySelectorAll("[data-wait]").forEach(b=>b.onclick=()=>waitBack(b.closest("#s-lost")?0:60));
-$("way-keep").onclick=$("any-keep").onclick=$("help-vpn").onclick=()=>window.open("https://dazevpn.com/setup#router-wg","_blank","noopener");
+$("way-keep").onclick=$("any-keep").onclick=$("help-vpn").onclick=()=>window.open("https://dazevpn.com/setup#"+wayPage,"_blank","noopener");
 $("way-openwrt").onclick=openModel;
 $("again").onclick=find;$("host").oninput=()=>{show("ask",false);$("password").value=""};
 $("keep").onclick=()=>show("s-upgrade",false);
@@ -202,7 +215,8 @@ const link=(text,href)=>{const l=document.createElement("a");l.textContent=text;
 const button=(text,f)=>{const b=document.createElement("button");b.textContent=text;b.onclick=f;return b};
 $("search").onclick=async()=>{const box=$("devices");box.className="";box.textContent="Выполняется поиск";show("howto",false);const r=await api("search",{query:$("query").value});box.textContent="";
  if(r.error){box.className="bad";box.textContent=r.error;return}
- if(!r.data.devices.length){box.textContent="Модель не найдена. Введите только номер модели без названия производителя или воспользуйтесь ссылками ниже";return}
+ if(r.data.stock&&r.data.stock.protocols.length&&!(router&&router.openwrt)){stock=r.data.stock;known=r.data.devices;showWays()}
+ if(!r.data.devices.length){box.textContent=r.data.stock&&r.data.stock.protocols.length?"Модели нет в списке OpenWrt. Заводская прошивка поддерживает "+r.data.stock.protocols.join(", ")+", используйте её":"Модель не найдена. Введите только номер модели без названия производителя или воспользуйтесь ссылками ниже";return}
  devices(r.data.devices)};
 function devices(list){const box=$("devices");box.className="";box.textContent="";
  const wayList=d=>!router||!router.openwrt?d.ways||[]:router.temporary?[]:["ssh"];
@@ -218,7 +232,7 @@ function devices(list){const box=$("devices");box.className="";box.textContent="
   if(d.fit!=="no"){if(router&&router.temporary)p.append(button("Записать на роутер",write));p.append(button("Скачать файл",get))}
   const ways=wayList(d);
   if(d.fit!=="no"&&ways.length){const b=button(router&&router.openwrt?"Установить заново":"Установить автоматически",()=>openAuto(d,ways,ways[0]));b.className="main";f.after(br(),b)}
-  else if(d.fit!=="no"&&!(router&&router.openwrt)){const s=document.createElement("span");s.textContent="Автоматическая установка для этой модели недоступна. Рекомендуется использовать заводскую прошивку, если она поддерживает WireGuard или AmneziaWG";f.after(br(),s)}
+  else if(d.fit!=="no"&&!(router&&router.openwrt)){const s=document.createElement("span");s.textContent="Автоматическая установка для этой модели недоступна. Скачайте файл и следуйте инструкции на странице модели";f.after(br(),s)}
   p.append(link("Страница модели",d.page),link("Все файлы",d.files));box.append(p)}}
 // Первая установка: программа сама проходит веб-интерфейс, пишет по SSH или отдаёт файл роутеру в режиме восстановления
 const AUTO={web:["Через веб-интерфейс роутера","Программа откроет отдельное окно браузера, войдёт в веб-интерфейс роутера, найдёт раздел обновления прошивки и загрузит проверенный файл. Не закрывайте это окно. Если раздел не найден, программа попросит открыть его и продолжит установку"],

@@ -74,6 +74,7 @@ type first struct {
 	target, name, way        string
 	sure                     bool
 	log                      io.Writer
+	stock                    Stock  // что умеет заводская прошивка, см. stock.go
 	port                     string // порт веб-интерфейса, только для виртуального роутера
 }
 

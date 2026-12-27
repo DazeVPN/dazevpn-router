@@ -1,12 +1,13 @@
 name: Выпуск
 on:
   push: {tags: ["v*"]}
+  workflow_dispatch: # только сборка и проверка антивирусами, без выпуска
 permissions:
-  contents: write
+  contents: read
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -18,8 +19,50 @@ jobs:
           ONLY=openwrt sh build.sh "$(go env GOROOT)" ../programs/DazeVPN-OpenWrt.exe
           ONLY=openwrt sh build-mac.sh "$(go env GOROOT)" ../programs/DazeVPN-OpenWrt-Mac.zip
           go test ./...
-      - env: {GH_TOKEN: "${{ github.token }}"}
+      - uses: actions/upload-artifact@v4
+        with: {name: programs, path: programs, if-no-files-found: error}
+  clamav:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: programs, path: programs}
+      - run: |
+          sudo apt-get update -q >/dev/null; sudo apt-get install -y -q --no-install-recommends clamav clamav-freshclam >/dev/null
+          sudo systemctl stop clamav-freshclam || true; sudo freshclam --quiet
+          python3 .github/tests/scan.py clamav programs clamav.json
+      - uses: actions/upload-artifact@v4
+        with: {name: scan-clamav, path: clamav.json}
+  defender:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: programs, path: programs}
+      - run: python -X utf8 .github/tests/scan.py defender programs defender.json
+      - uses: actions/upload-artifact@v4
+        with: {name: scan-defender, path: defender.json}
+  release:
+    needs: [clamav, defender]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: programs, path: programs}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "scan-*", path: scans, merge-multiple: true}
+      - env: {GH_TOKEN: "${{ github.token }}", RUN: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"}
         run: |
+          python3 .github/tests/scan.py report programs scans "$RUN" > scan.md
+          { cat .github/release.md; printf '\n'; cat scan.md; } > notes.md
           cd programs
-          { cat ../.github/release.md; printf '\n**SHA-256**\n\n```\n'; sha256sum *; printf '```\n'; } > ../notes.md
           gh release create "$GITHUB_REF_NAME" * --title "DazeVPN для роутера ${GITHUB_REF_NAME#v}" --notes-file ../notes.md --verify-tag

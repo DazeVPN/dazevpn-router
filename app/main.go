@@ -139,6 +139,7 @@ func (a *App) handle(action string, q Request) (any, error) {
 		var ver string
 		var found []Device
 		var err error
+		stock := stockOf(stockRows, q.Query)
 		if action == "search" {
 			ver, found, err = search(q.Query)
 		} else {
@@ -147,6 +148,7 @@ func (a *App) handle(action string, q Request) (any, error) {
 				f.port = os.Getenv("DAZE_LAB_WEB")
 			}
 			ver, found, err = f.identify(q.Quick)
+			stock = f.stock
 		}
 		if err != nil {
 			return nil, err
@@ -162,7 +164,7 @@ func (a *App) handle(action string, q Request) (any, error) {
 		for _, d := range found {
 			rows = append(rows, row{d, fits(d.ID), devicePage(d), allFiles(ver, d), ways(d.ID)})
 		}
-		return map[string]any{"version": ver, "devices": rows}, nil
+		return map[string]any{"version": ver, "devices": rows, "stock": stock}, nil
 	case "fetch":
 		return nil, a.job(func(log io.Writer) error { return fetchImage(q.ID, q.Target, q.Kind, downloads(), a.dir, log) })
 	case "first":
