@@ -15,6 +15,8 @@ jobs:
           mkdir programs && cd app
           sh build.sh "$(go env GOROOT)" ../programs/DazeVPN-Router.exe
           sh build-mac.sh "$(go env GOROOT)" ../programs/DazeVPN-Router-Mac.zip
+          ONLY=openwrt sh build.sh "$(go env GOROOT)" ../programs/DazeVPN-OpenWrt.exe
+          ONLY=openwrt sh build-mac.sh "$(go env GOROOT)" ../programs/DazeVPN-OpenWrt-Mac.zip
           go test ./...
       - env: {GH_TOKEN: "${{ github.token }}"}
         run: |

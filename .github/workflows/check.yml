@@ -16,6 +16,8 @@ jobs:
           cd app
           sh build.sh "$(go env GOROOT)" "$RUNNER_TEMP/DazeVPN-Router.exe"
           sh build-mac.sh "$(go env GOROOT)" "$RUNNER_TEMP/DazeVPN-Router-Mac.zip"
+          ONLY=openwrt sh build.sh "$(go env GOROOT)" "$RUNNER_TEMP/DazeVPN-OpenWrt.exe"
+          ONLY=openwrt sh build-mac.sh "$(go env GOROOT)" "$RUNNER_TEMP/DazeVPN-OpenWrt-Mac.zip"
           go vet ./... && go test ./...
   open:
     strategy:
@@ -37,6 +39,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: mkdir programs && cd app && ${{ matrix.build }} "$(go env GOROOT)" "../programs/${{ matrix.file }}"
+      - name: Сборка программы только для OpenWrt
+        run: f=${{ matrix.file }} && cd app && ONLY=openwrt ${{ matrix.build }} "$(go env GOROOT)" "../programs/${f/Router/OpenWrt}"
       - name: Адрес роутера, найденный программой, совпадает с системным
         run: |
           if [ "$RUNNER_OS" = macOS ]; then G=$(route -n get default | awk '/gateway/{print $2}')
@@ -46,6 +50,7 @@ jobs:
         run: cd app && DAZE_REAL_ADDRESS=1 go test -run 'TestIdentify|TestVendorPages|TestTftp|TestBorrowAddress' -v .
       - run: pip install -q playwright
       - run: python -X utf8 .github/tests/open.py programs
+      - run: python -X utf8 .github/tests/open.py programs DazeVPN-OpenWrt
       # Для Mac на Intel готового QEMU нет: полную установку этой версии проверяет Mac на Apple M через Rosetta
       - name: Виртуальный роутер
         if: matrix.os != 'macos-15-intel'

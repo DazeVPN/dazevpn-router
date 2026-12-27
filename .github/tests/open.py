@@ -5,6 +5,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 folder = Path(sys.argv[1]).resolve()
+NAME = sys.argv[2] if len(sys.argv) > 2 else "DazeVPN-Router"
 failed = []
 
 
@@ -16,15 +17,15 @@ def ok(name, value, note=""):
 mac = sys.platform == "darwin"
 if mac:
     # Штатная распаковка macOS, как двойным нажатием
-    subprocess.run(["ditto", "-x", "-k", folder / "DazeVPN-Router-Mac.zip", folder], check=True)
-    program = folder / "DazeVPN-Router"
+    subprocess.run(["ditto", "-x", "-k", folder / (NAME + "-Mac.zip"), folder], check=True)
+    program = folder / NAME
     ok("файл можно запускать", os.access(program, os.X_OK))
     kinds = subprocess.run(["lipo", "-archs", program], capture_output=True, text=True).stdout.split()
     ok("в файле есть версии для Intel и Apple M", set(kinds) == {"x86_64", "arm64"}, str(kinds))
     signed = subprocess.run(["codesign", "-dv", program], capture_output=True, text=True).stderr
     print("подпись:", signed.strip().replace("\n", " | "))
 else:
-    program = folder / "DazeVPN-Router.exe"
+    program = folder / (NAME + ".exe")
 print(platform.platform(), platform.machine())
 app = subprocess.Popen([program], stdout=subprocess.PIPE, text=True, encoding="utf-8")
 try:
@@ -37,6 +38,7 @@ try:
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
         ok("окно открывается", page.locator("#s-before").is_visible())
+        ok("название программы", page.inner_text("h1") == ("Установка OpenWrt" if NAME == "DazeVPN-OpenWrt" else "Установка на роутер"))
         page.click("#manual")
         page.wait_for_function("document.querySelector('#manual-path').textContent")
         saved = page.inner_text("#manual-path")

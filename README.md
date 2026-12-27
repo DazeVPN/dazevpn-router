@@ -26,6 +26,8 @@
 3. Дождитесь определения модели роутера и проверки совместимости
 4. Вставьте ссылку, подтвердите установку и нажмите «Установить»
 
+**Только OpenWrt.** Отдельная программа устанавливает OpenWrt и настраивает Wi-Fi и интернет, без DazeVPN: [для Windows](https://github.com/DazeVPN/dazevpn-router/releases/latest/download/DazeVPN-OpenWrt.exe), [для Mac](https://github.com/DazeVPN/dazevpn-router/releases/latest/download/DazeVPN-OpenWrt-Mac.zip). После этого DazeVPN [устанавливается с телефона](https://dazevpn.com/setup/#router-phone), компьютер больше не требуется
+
 **Предупреждение системы безопасности.** Программа не имеет цифровой подписи Microsoft и Apple, поэтому при первом запуске требуется подтверждение:
 
 - Windows: «Подробнее» → «Выполнить в любом случае»
@@ -133,6 +135,8 @@
 cd app
 sh build.sh "$(go env GOROOT)" DazeVPN-Router.exe
 sh build-mac.sh "$(go env GOROOT)" DazeVPN-Router-Mac.zip
+ONLY=openwrt sh build.sh "$(go env GOROOT)" DazeVPN-OpenWrt.exe
+ONLY=openwrt sh build-mac.sh "$(go env GOROOT)" DazeVPN-OpenWrt-Mac.zip
 ```
 
 Сборка воспроизводима: при одинаковом исходном коде и версии Go контрольная сумма SHA-256 совпадает. Контрольные суммы опубликованы в [описании выпуска](https://github.com/DazeVPN/dazevpn-router/releases/latest)

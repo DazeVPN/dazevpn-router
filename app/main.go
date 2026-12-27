@@ -22,6 +22,9 @@ import (
 //go:embed assets/*
 var assets embed.FS
 
+// only: «openwrt» – отдельная программа, которая ставит только OpenWrt. Задаётся при сборке, см. build.sh
+var only = ""
+
 type App struct {
 	mu            sync.Mutex
 	busy          bool
@@ -108,6 +111,9 @@ func saveManual(dirs ...string) (string, error) {
 
 func (a *App) handle(action string, q Request) (any, error) {
 	q.Host = cleanHost(q.Host)
+	if only != "" && (action == "install" || action == "command") {
+		return nil, errors.New("Эта программа устанавливает только OpenWrt. Для установки DazeVPN используйте телефон или программу «DazeVPN для роутера»")
+	}
 	needAgree := map[string]bool{"install": true, "firmware-write": true, "upgrade": true, "first": true}
 	if (needAgree[action] || action == "command" && q.Name == "remove") && !q.Agree {
 		return nil, errors.New("Требуется согласие на выполнение операции")
@@ -201,6 +207,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			name = "assets/manual.html"
 		}
 		page, _ := assets.ReadFile(name)
+		page = bytes.Replace(page, []byte("<html "), []byte(`<html data-only="`+only+`" `), 1)
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)
 		return
@@ -251,7 +258,7 @@ func main() {
 	a := &App{key: hex.EncodeToString(b), host: l.Addr().String(), dir: filepath.Join(base, "DazeVPN-Router")}
 	os.MkdirAll(a.dir, 0o755)
 	url := "http://" + a.host + "/" + a.key
-	fmt.Println("Программа DazeVPN для роутера открыта в браузере. Не закрывайте это окно до завершения настройки")
+	fmt.Println("Программа для роутера открыта в браузере. Не закрывайте это окно до завершения настройки")
 	fmt.Println("Если страница не открылась, введите в браузере адрес:", url)
 	openPath(url)
 	http.Serve(l, a)
