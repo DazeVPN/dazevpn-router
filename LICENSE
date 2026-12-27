@@ -1,0 +1,31 @@
+DazeVPN для роутера
+© 2026 DazeVPN. Все права защищены
+
+1. Исходный код, скрипты, интерфейс, тексты, изображения и другие материалы репозитория принадлежат DazeVPN. Код опубликован только для ознакомления и проверки работы программы. Открытый доступ к коду не означает разрешения на его использование
+
+2. Без письменного разрешения DazeVPN запрещено полностью или частично:
+   - использовать код и материалы в других программах, сервисах и проектах
+   - копировать, изменять, переводить на другие языки программирования и создавать производные работы
+   - распространять, публиковать, продавать, сдавать в аренду и передавать права третьим лицам
+   - собирать программу из исходного кода, кроме проверки соответствия опубликованным файлам
+   - использовать код и материалы для обучения моделей машинного обучения
+   - использовать название, логотип и персонажа DazeVPN
+
+3. Разрешено скачать готовую программу со страницы выпусков этого репозитория и бесплатно использовать её в неизменном виде для настройки DazeVPN на собственном роутере
+
+4. Условия не ограничивают права, которые закон или правила GitHub предоставляют независимо от согласия правообладателя
+
+5. На сторонние материалы, перечисленные в README.md, распространяются лицензии их правообладателей
+
+6. Программа предоставляется «как есть», без гарантий. В пределах, допустимых законом, DazeVPN не несёт ответственности за последствия её использования, включая замену прошивки роутера
+
+------------------------------------------------------------------------
+
+DazeVPN for routers
+Copyright (c) 2026 DazeVPN. All rights reserved.
+
+The source code and all other materials in this repository are the property of DazeVPN and are published for viewing and verification only. No license is granted. Without prior written permission of DazeVPN you may not use, copy, modify, translate, create derivative works from, distribute, publish, sublicense, sell, build (except to verify the published files) or use for machine learning any part of them, or use the DazeVPN name, logo or character.
+
+You may download the official program from the Releases page of this repository and run it unmodified, free of charge, to set up DazeVPN on your own router.
+
+These terms do not limit rights granted by law or by the GitHub Terms of Service regardless of the copyright holder's consent. Third-party materials listed in README.md remain under the licenses of their respective owners. The program is provided "as is", without warranty of any kind; to the extent permitted by law, DazeVPN is not liable for any consequences of its use, including router firmware replacement.

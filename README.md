@@ -159,4 +159,12 @@ cd app && go test ./...
 ## Сторонние материалы
 
 - Шрифт [Manrope](https://github.com/googlefonts/manrope), © 2019 The Manrope Project Authors, лицензия [SIL Open Font License 1.1](https://openfontlicense.org)
-- Данные о моделях – [OpenWrt Table of Hardware](https://openwrt.org/toh/start)
+- Данные о моделях, на которых основаны `memory.json` и `methods.json`: [OpenWrt Table of Hardware](https://openwrt.org/toh/start), лицензия [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [amneziawg-go](https://github.com/amnezia-vpn/amneziawg-go), © WireGuard LLC, © Amnezia VPN, лицензия [MIT](https://github.com/amnezia-vpn/amneziawg-go/blob/master/LICENSE)
+- Библиотеки Go: [crypto](https://github.com/golang/crypto), [net](https://github.com/golang/net), [sys](https://github.com/golang/sys), © The Go Authors, лицензия [BSD 3-Clause](https://go.dev/LICENSE)
+
+## Лицензия
+
+© 2026 DazeVPN. Все права защищены
+
+Исходный код опубликован только для ознакомления и проверки. Использование, копирование, изменение и распространение кода без письменного разрешения DazeVPN запрещены. Готовую программу со страницы выпусков можно бесплатно использовать для настройки DazeVPN на собственном роутере. Полные условия приведены в файле [LICENSE](LICENSE)
